@@ -62,6 +62,9 @@ namespace CDP4Composition.FilterOperators
 
                 case CustomFilterOperatorType.DistinctValues:
                     return new DistinctValuesFilterOperatorHandler(rowViewModels, fieldName);
+
+                case CustomFilterOperatorType.Annotation:
+                    return new AnnotationFilterOperatorHandler(rowViewModels, fieldName);
             }
 
             throw new NotSupportedException($"{nameof(CustomFilterOperatorHandler)} {customFilterOperator} is not supported by {nameof(CustomFilterOperatorHandlerFactory)}.");
