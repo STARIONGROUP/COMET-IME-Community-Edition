@@ -269,6 +269,11 @@
                         </dxmvvm:Interaction.Behaviors>
                     </dxg:TreeListColumn>
                     <dxg:TreeListColumn FieldName="ParameterTypeName" Header="ParameterTypeName" Visible ="False" ShowInColumnChooser="False" />
+                    <dxg:TreeListColumn FieldName="Parameters" Header="Parameter Value" Visible ="False" ShowInColumnChooser="False">
+                        <dxmvvm:Interaction.Behaviors>
+                            <behaviors:FilterOperatorBehavior CustomFilterOperatorType="ParameterValue" ItemsSource="{Binding ElementDefinitionRowViewModels}"/>
+                        </dxmvvm:Interaction.Behaviors>
+                    </dxg:TreeListColumn>
                 </dxg:TreeListControl.Columns>
                 <dxg:TreeListControl.InputBindings>
                     <KeyBinding Gesture="CTRL+I" Command="{Binding Path=InspectCommand}"></KeyBinding>

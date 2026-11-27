@@ -30,6 +30,11 @@ namespace CDP4Composition.FilterOperators
     /// </summary>
     public enum CustomFilterOperatorType
     {
-        Category
+        Category,
+
+        /// <summary>
+        /// Compares the published values of a row's parameters, see <see cref="ParameterValueFilterOperatorHandler"/>
+        /// </summary>
+        ParameterValue
     }
 }
