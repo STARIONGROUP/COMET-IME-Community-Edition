@@ -8,6 +8,8 @@
             xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
             xmlns:dynamic="clr-namespace:System.Dynamic;assembly=System.Core"
             xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
+            xmlns:dxmvvm="http://schemas.devexpress.com/winfx/2008/xaml/mvvm"
+            xmlns:behaviors="clr-namespace:CDP4Composition.Mvvm.Behaviours;assembly=CDP4Composition"
             Title="Parameter Value" Height="350" Width="525"
             navigation:DialogCloser.DialogResult="{Binding DialogResult}">
     <dx:DXWindow.Resources>
@@ -38,6 +40,9 @@
                                      SelectionMode="Row"
                                      Height="Auto"
                                      Width="Auto">
+                        <dxmvvm:Interaction.Behaviors>
+                            <behaviors:EnumerationValueDisplayTextBehavior />
+                        </dxmvvm:Interaction.Behaviors>
                         <dxg:GridControl.View>
                             <dxg:TableView Name="ValueView"
                                            Width="Auto"
@@ -55,7 +60,7 @@
                             </dxg:TableView>
                         </dxg:GridControl.View>
                         <dxg:GridControl.Columns>
-                            <dxg:GridColumn Header="Value" FieldName="Manual" AllowEditing="True" CellTemplateSelector="{StaticResource ManualValueCellTemplateSelector}"/>
+                            <dxg:GridColumn Header="Value" FieldName="Manual" AllowEditing="True" CellTemplateSelector="{StaticResource ManualValueCellTemplateSelector}" ColumnFilterMode="DisplayText" SortMode="DisplayText"/>
                             <dxg:GridColumn Header="Type" FieldName="ParameterTypeName" Width="80"/>
                             <dxg:GridColumn Header="Scale" FieldName="Scale" Width="80" AllowEditing="True">
                                 <dxg:GridColumn.CellTemplate>

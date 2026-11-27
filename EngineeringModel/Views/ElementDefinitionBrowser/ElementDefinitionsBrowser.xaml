@@ -138,6 +138,7 @@
                         <dxmvvm:Interaction.Behaviors>
                             <cdp4Composition:TreeCellEditBehavior />
                             <cdp4Composition:TreeCellShowingEditorBehavior/>
+                            <behaviors:EnumerationValueDisplayTextBehavior />
                         </dxmvvm:Interaction.Behaviors>
                     </dragDrop:TreeListViewDragDrop>
                 </dxg:TreeListControl.View>
@@ -252,10 +253,14 @@
                     <dxg:TreeListColumn FieldName="Computed" />
                     <dxg:TreeListColumn AllowEditing="True"
                                         CellTemplateSelector="{StaticResource ManualValueCellTemplateSelector}"
-                                        FieldName="Manual" />
+                                        ColumnFilterMode="DisplayText"
+                                        FieldName="Manual"
+                                        SortMode="DisplayText" />
                     <dxg:TreeListColumn AllowEditing="True"
                                         CellTemplateSelector="{StaticResource ReferenceValueCellTemplateSelector}"
-                                        FieldName="Reference" />
+                                        ColumnFilterMode="DisplayText"
+                                        FieldName="Reference"
+                                        SortMode="DisplayText" />
                     <dxg:TreeListColumn FieldName="Formula" />
                     <dxg:TreeListColumn FieldName="DisplayCategory"
                                         AllowColumnFiltering="false"

@@ -13,6 +13,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:navigation="clr-namespace:CDP4Composition.Navigation;assembly=CDP4Composition"
              xmlns:converters="clr-namespace:CDP4Composition.Converters;assembly=CDP4Composition"
+             xmlns:behaviors="clr-namespace:CDP4Composition.Mvvm.Behaviours;assembly=CDP4Composition"
              xmlns:viewModels="clr-namespace:CDP4EngineeringModel.ViewModels"
              xmlns:selectors="clr-namespace:CDP4EngineeringModel.Selectors"
              Width="600"
@@ -147,6 +148,9 @@
                                               TreeDerivationMode="HierarchicalDataTemplate"
                                               TreeLineStyle="Solid"
                                               VerticalScrollbarVisibility="Auto">
+                                <dxmvvm:Interaction.Behaviors>
+                                    <behaviors:EnumerationValueDisplayTextBehavior />
+                                </dxmvvm:Interaction.Behaviors>
                                 <dxg:TreeListView.FocusedRow>
                                     <dynamic:ExpandoObject />
                                 </dxg:TreeListView.FocusedRow>
@@ -167,8 +171,8 @@
                             <dxg:TreeListColumn FieldName="ScaleShortName" Header="Scale" />
                             <dxg:TreeListColumn FieldName="Switch" Header="Switch" />
                             <dxg:TreeListColumn FieldName="Computed" Header="Computed" />
-                            <dxg:TreeListColumn FieldName="Manual" Header="Manual" />
-                            <dxg:TreeListColumn FieldName="Reference" Header="Reference" />
+                            <dxg:TreeListColumn ColumnFilterMode="DisplayText" FieldName="Manual" Header="Manual" SortMode="DisplayText" />
+                            <dxg:TreeListColumn ColumnFilterMode="DisplayText" FieldName="Reference" Header="Reference" SortMode="DisplayText" />
                             <dxg:TreeListColumn FieldName="Formula" Header="Formula" />
                             <dxg:TreeListColumn FieldName="DisplayCategory" Header="Category" AllowColumnFiltering="False" />
                             <dxg:TreeListColumn FieldName="ModelCode" Header="Model Code" />
