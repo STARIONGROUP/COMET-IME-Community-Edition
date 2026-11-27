@@ -47,7 +47,10 @@ namespace CDP4Composition.Tests.Mvvm.Behaviours
             {
                 Assert.That(EnumerationValueDisplayTextBehavior.GetDisplayText(low), Is.EqualTo("Low"));
                 Assert.That(EnumerationValueDisplayTextBehavior.GetDisplayText(new List<EnumerationValueDefinition> { low, high }), Is.EqualTo("Low;High"));
-                Assert.That(EnumerationValueDisplayTextBehavior.GetDisplayText(new List<EnumerationValueDefinition>()), Is.Empty);
+                Assert.That(EnumerationValueDisplayTextBehavior.GetDisplayText(new List<EnumerationValueDefinition>()), Is.EqualTo("-"));
+                Assert.That(EnumerationValueDisplayTextBehavior.GetDisplayText(new List<object> { low, high }), Is.EqualTo("Low;High"));
+                Assert.That(EnumerationValueDisplayTextBehavior.GetDisplayText(new List<object>()), Is.Null);
+                Assert.That(EnumerationValueDisplayTextBehavior.GetDisplayText(new List<object> { low, "hi" }), Is.Null);
                 Assert.That(EnumerationValueDisplayTextBehavior.GetDisplayText("lo"), Is.Null);
                 Assert.That(EnumerationValueDisplayTextBehavior.GetDisplayText(true), Is.Null);
                 Assert.That(EnumerationValueDisplayTextBehavior.GetDisplayText(null), Is.Null);

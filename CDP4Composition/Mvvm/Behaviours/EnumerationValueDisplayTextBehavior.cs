@@ -25,6 +25,7 @@
 
 namespace CDP4Composition.Mvvm.Behaviours
 {
+    using System.Collections;
     using System.Collections.Generic;
     using System.Linq;
     using System.Windows;
@@ -42,6 +43,11 @@ namespace CDP4Composition.Mvvm.Behaviours
     /// </summary>
     public class EnumerationValueDisplayTextBehavior : Behavior<DependencyObject>
     {
+        /// <summary>
+        /// The display text of an empty multi-select enumeration value, matching the value set editors' null text.
+        /// </summary>
+        private const string EmptySelectionText = "-";
+
         /// <summary>
         /// The separator between the names of a multi-select enumeration value, matching the checked combo box display.
         /// </summary>
@@ -88,12 +94,38 @@ namespace CDP4Composition.Mvvm.Behaviours
         /// </summary>
         /// <param name="value">The cell value.</param>
         /// <returns>The name(s) of the enumeration value(s), or <c>null</c> when <paramref name="value"/> holds none.</returns>
+        /// <remarks>
+        /// An edited multi-select cell holds an untyped list, so a list counts when it is non-empty and holds only enumeration values.
+        /// </remarks>
         internal static string GetDisplayText(object value) => value switch
         {
             EnumerationValueDefinition definition => definition.Name,
-            IEnumerable<EnumerationValueDefinition> definitions => string.Join(MultiSelectSeparator, definitions.Select(x => x.Name)),
+            IEnumerable<EnumerationValueDefinition> definitions => JoinNames(definitions),
+            IEnumerable values when IsEnumerationValueList(values) => JoinNames(values.Cast<EnumerationValueDefinition>()),
             _ => null
         };
+
+        /// <summary>
+        /// Checks whether an untyped list is non-empty and holds only <see cref="EnumerationValueDefinition"/>s.
+        /// </summary>
+        /// <param name="values">The list to check.</param>
+        /// <returns><c>true</c> when every item is an <see cref="EnumerationValueDefinition"/> and there is at least one.</returns>
+        private static bool IsEnumerationValueList(IEnumerable values)
+        {
+            var items = values.Cast<object>().ToList();
+            return items.Count > 0 && items.TrueForAll(x => x is EnumerationValueDefinition);
+        }
+
+        /// <summary>
+        /// Joins the names of the selected <see cref="EnumerationValueDefinition"/>s of a multi-select value.
+        /// </summary>
+        /// <param name="definitions">The selected enumeration values.</param>
+        /// <returns>The names separated by <see cref="MultiSelectSeparator"/>, or <see cref="EmptySelectionText"/> when none is selected.</returns>
+        private static string JoinNames(IEnumerable<EnumerationValueDefinition> definitions)
+        {
+            var names = definitions.Select(x => x.Name).ToList();
+            return names.Count == 0 ? EmptySelectionText : string.Join(MultiSelectSeparator, names);
+        }
 
         /// <summary>
         /// Replaces the display text of <see cref="GridControl"/> cells holding enumeration values; other cells keep theirs.
