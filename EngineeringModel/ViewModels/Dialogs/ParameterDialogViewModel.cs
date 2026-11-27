@@ -49,6 +49,8 @@ namespace CDP4EngineeringModel.ViewModels
 
     using CDP4EngineeringModel.ViewModels.Dialogs;
 
+    using CommonServiceLocator;
+
     using ReactiveUI;
 
     /// <summary>
@@ -57,6 +59,11 @@ namespace CDP4EngineeringModel.ViewModels
     [ThingDialogViewModelExport(ClassKind.Parameter)]
     public class ParameterDialogViewModel : CDP4CommonView.ParameterDialogViewModel, IThingDialogViewModel
     {
+        /// <summary>
+        /// The separators accepted between the short name and the value of a CSV line
+        /// </summary>
+        private static readonly char[] CsvSeparators = [',', ';'];
+
         /// <summary>
         /// Backing field for <see cref="AvailableValueSets" />
         /// </summary>
@@ -278,6 +285,16 @@ namespace CDP4EngineeringModel.ViewModels
         }
 
         /// <summary>
+        /// Gets a value indicating whether the ParameterType is an <see cref="ArrayParameterType" />.
+        /// </summary>
+        public bool IsArrayParameter => this.Thing.ParameterType is ArrayParameterType;
+
+        /// <summary>
+        /// Gets the command that imports the computed values of the array components from a CSV file
+        /// </summary>
+        public ReactiveCommand<Unit, Unit> ImportComputedValuesFromCsvCommand { get; private set; }
+
+        /// <summary>
         /// Gets or sets a value that represents the ModelCode of the current <see cref="ElementDefinition" />
         /// </summary>
         public string ModelCode
@@ -322,6 +339,57 @@ namespace CDP4EngineeringModel.ViewModels
 
             var canExecuteInspectStateDependenceCommand = this.WhenAny(vm => vm.SelectedStateDependence, s => s.Value != null);
             this.InspectStateDependenceCommand = ReactiveCommandCreator.Create(() => this.ExecuteInspectCommand(this.SelectedStateDependence), canExecuteInspectStateDependenceCommand);
+
+            var canImportComputedValues = this.WhenAnyValue(vm => vm.IsValueSetEditable, editable => editable && !this.IsReadOnly && this.IsArrayParameter);
+            this.ImportComputedValuesFromCsvCommand = ReactiveCommandCreator.Create(this.ExecuteImportComputedValuesFromCsvCommand, canImportComputedValues);
+        }
+
+        /// <summary>
+        /// Sets the computed value of every array component row whose short name matches a CSV line
+        /// </summary>
+        /// <param name="lines">The CSV lines, formatted as <c>short name,value</c> or <c>short name;value</c>; unmatched lines such as a header are ignored.</param>
+        internal void ImportComputedValues(IEnumerable<string> lines)
+        {
+            var values = new Dictionary<string, string>();
+
+            foreach (var line in lines.Where(l => l.IndexOfAny(CsvSeparators) > 0))
+            {
+                // short names cannot contain a separator, the value may (e.g. "0,5" in a ';' separated file)
+                var separatorIndex = line.IndexOfAny(CsvSeparators);
+                values[line.Substring(0, separatorIndex).Trim().Trim('"')] = line.Substring(separatorIndex + 1).Trim().Trim('"');
+            }
+
+            foreach (var row in Flatten(this.ValueSet).OfType<Dialogs.ParameterComponentValueRowViewModel>())
+            {
+                if (values.TryGetValue(row.Name, out var value))
+                {
+                    row.Computed = value;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Gets the given rows and all their descendants
+        /// </summary>
+        /// <param name="rows">The root rows</param>
+        /// <returns>The rows and their descendants</returns>
+        private static IEnumerable<IRowViewModelBase<Thing>> Flatten(IEnumerable<IRowViewModelBase<Thing>> rows)
+        {
+            return rows.SelectMany(row => Flatten(row.ContainedRows).Prepend(row));
+        }
+
+        /// <summary>
+        /// Asks the user for a CSV file and imports its values as computed values
+        /// </summary>
+        private void ExecuteImportComputedValuesFromCsvCommand()
+        {
+            var filePath = ServiceLocator.Current.GetInstance<IOpenSaveFileDialogService>()
+                .GetOpenFileDialog(true, true, false, "CSV files (*.csv)|*.csv", ".csv", string.Empty, 1)?.FirstOrDefault();
+
+            if (filePath != null)
+            {
+                this.ImportComputedValues(System.IO.File.ReadAllLines(filePath));
+            }
         }
 
         /// <summary>

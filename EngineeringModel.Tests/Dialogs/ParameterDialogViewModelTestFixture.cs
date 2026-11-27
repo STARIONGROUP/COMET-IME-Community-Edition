@@ -505,6 +505,36 @@ namespace CDP4EngineeringModel.Tests.Dialogs
             Assert.IsTrue(vm.OkCanExecute);
         }
 
+        [Test]
+        public void VerifyImportComputedValues()
+        {
+            var scalarVm = new ParameterDialogViewModel(this.parameter, this.thingTransaction, this.session.Object, true, ThingDialogKind.Create, this.thingDialogNavigationService.Object, this.elementDefinitionClone);
+
+            Assert.That(scalarVm.IsArrayParameter, Is.False);
+            Assert.That(((ICommand)scalarVm.ImportComputedValuesFromCsvCommand).CanExecute(null), Is.False);
+
+            var arrayPt = new ArrayParameterType(Guid.NewGuid(), this.cache, this.uri);
+            arrayPt.Component.Add(new ParameterTypeComponent(Guid.NewGuid(), this.cache, this.uri) { ShortName = "C1", ParameterType = this.simpleQt, Scale = this.realScale });
+            arrayPt.Component.Add(new ParameterTypeComponent(Guid.NewGuid(), this.cache, this.uri) { ShortName = "C2", ParameterType = this.simpleQt, Scale = this.realScale });
+            arrayPt.Component.Add(new ParameterTypeComponent(Guid.NewGuid(), this.cache, this.uri) { ShortName = "C3", ParameterType = this.simpleQt, Scale = this.realScale });
+            this.parameter.ParameterType = arrayPt;
+            this.parameter.Scale = null;
+            this.PopulateValueSet(this.parameter.ValueSet.Single(), new[] { "-", "-", "-" });
+
+            var vm = new ParameterDialogViewModel(this.parameter, this.thingTransaction, this.session.Object, true, ThingDialogKind.Create, this.thingDialogNavigationService.Object, this.elementDefinitionClone);
+
+            Assert.That(vm.IsArrayParameter, Is.True);
+            Assert.That(((ICommand)vm.ImportComputedValuesFromCsvCommand).CanExecute(null), Is.True);
+
+            vm.ImportComputedValues(new[] { "Short name,Value", "C1,0.5", "\"C2\";\"0,7\"", "unknown,3", "", "C3" });
+
+            var computed = vm.ValueSet.Single().ContainedRows.Cast<ParameterComponentValueRowViewModel>().Select(row => row.Computed);
+            Assert.That(computed, Is.EqualTo(new[] { "0.5", "0,7", "-" }));
+
+            vm.IsOptionDependent = true;
+            Assert.That(((ICommand)vm.ImportComputedValuesFromCsvCommand).CanExecute(null), Is.False);
+        }
+
         private void PopulateValueSet(ParameterValueSet set, IEnumerable<string> values)
         {
             set.Manual = new ValueArray<string>(values);
