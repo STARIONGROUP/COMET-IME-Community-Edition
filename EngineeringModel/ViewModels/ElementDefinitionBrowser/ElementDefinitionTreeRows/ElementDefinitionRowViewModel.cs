@@ -120,6 +120,11 @@ namespace CDP4EngineeringModel.ViewModels
         }
 
         /// <summary>
+        /// Gets the <see cref="Parameter"/>s of the <see cref="ElementDefinition"/>, used to filter on their published values
+        /// </summary>
+        public IEnumerable<Parameter> Parameters => this.Thing?.Parameter;
+
+        /// <summary>
         /// Initializes the subscriptions
         /// </summary>
         protected override void InitializeSubscriptions()
