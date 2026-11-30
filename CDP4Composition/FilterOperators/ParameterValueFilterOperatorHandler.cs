@@ -32,6 +32,7 @@ namespace CDP4Composition.FilterOperators
 
     using CDP4Common.CommonData;
     using CDP4Common.EngineeringModelData;
+    using CDP4Common.SiteDirectoryData;
 
     using CDP4Composition.Mvvm;
 
@@ -75,11 +76,11 @@ namespace CDP4Composition.FilterOperators
         /// </summary>
         private static readonly (string Name, string Caption, Func<double, double, bool> Compare)[] Operators =
         [
-            (ParameterValueLessThan, "Parameter value <", (value, threshold) => value < threshold),
-            (ParameterValueLessOrEqual, "Parameter value <=", (value, threshold) => value <= threshold),
-            (ParameterValueEqual, "Parameter value =", (value, threshold) => value.Equals(threshold)),
-            (ParameterValueGreaterOrEqual, "Parameter value >=", (value, threshold) => value >= threshold),
-            (ParameterValueGreaterThan, "Parameter value >", (value, threshold) => value > threshold)
+            (ParameterValueLessThan, "Published value <", (value, threshold) => value < threshold),
+            (ParameterValueLessOrEqual, "Published value <=", (value, threshold) => value <= threshold),
+            (ParameterValueEqual, "Published value =", (value, threshold) => value.Equals(threshold)),
+            (ParameterValueGreaterOrEqual, "Published value >=", (value, threshold) => value >= threshold),
+            (ParameterValueGreaterThan, "Published value >", (value, threshold) => value > threshold)
         ];
 
         /// <summary>
@@ -91,8 +92,8 @@ namespace CDP4Composition.FilterOperators
             {
                 CriteriaOperator.RegisterCustomFunction(CustomFunctionFactory.Create(
                     name,
-                    (IEnumerable<ParameterBase> parameters, string parameterTypeName, object threshold) =>
-                        HasPublishedValue(parameters, parameterTypeName, threshold, compare)));
+                    (IEnumerable<ParameterBase> parameters, string parameterName, object threshold) =>
+                        HasPublishedValue(parameters, parameterName, threshold, compare)));
             }
         }
 
@@ -107,19 +108,19 @@ namespace CDP4Composition.FilterOperators
         }
 
         /// <summary>
-        /// Replaces the operators with the parameter value comparisons, each taking a parameter type name and a number
+        /// Replaces the operators with the parameter value comparisons, each taking a parameter name (see <see cref="GetParameterName"/>) and a number
         /// </summary>
         /// <param name="filterEditorQueryOperatorsEventArgs">The <see cref="FilterEditorQueryOperatorsEventArgs"/>.</param>
         public override void SetOperators(FilterEditorQueryOperatorsEventArgs filterEditorQueryOperatorsEventArgs)
         {
-            var parameterTypeNames = this.GetValues().ToList();
+            var parameterNames = this.GetValues().ToList();
 
             filterEditorQueryOperatorsEventArgs.Operators.Clear();
 
             foreach (var (name, caption, _) in Operators)
             {
                 filterEditorQueryOperatorsEventArgs.Operators.Add(
-                    new FilterEditorOperatorItem(name, [new ComboBoxEditSettings { ItemsSource = parameterTypeNames }, new TextEditSettings()])
+                    new FilterEditorOperatorItem(name, [new ComboBoxEditSettings { ItemsSource = parameterNames }, new SpinEditSettings()])
                     {
                         Caption = caption
                     });
@@ -127,14 +128,15 @@ namespace CDP4Composition.FilterOperators
         }
 
         /// <summary>
-        /// Gets the names of the parameter types used by the parameters of the rows
+        /// Gets the names of the quantity parameters of the rows, see <see cref="GetParameterName"/>
         /// </summary>
-        /// <returns>The distinct, sorted parameter type names.</returns>
+        /// <returns>The distinct, sorted parameter names.</returns>
         public override IEnumerable<object> GetValues()
         {
             return this.GetValuesFromRowViewModel<IEnumerable<ParameterBase>>()
                 .SelectMany(x => x)
-                .Select(x => x.ParameterType?.Name)
+                .Where(x => x.ParameterType is QuantityKind)
+                .Select(GetParameterName)
                 .Where(x => !string.IsNullOrWhiteSpace(x))
                 .Distinct()
                 .OrderBy(x => x)
@@ -142,14 +144,24 @@ namespace CDP4Composition.FilterOperators
         }
 
         /// <summary>
-        /// Checks whether a parameter of the given parameter type has a numeric published value that satisfies the comparison
+        /// Gets the name a parameter is filtered on: its parameter type name and scale, since values in different scales cannot be compared
+        /// </summary>
+        /// <param name="parameter">The <see cref="ParameterBase"/>.</param>
+        /// <returns>The name, e.g. <c>mass [kg]</c>.</returns>
+        private static string GetParameterName(ParameterBase parameter)
+        {
+            return parameter.Scale == null ? parameter.ParameterType?.Name : $"{parameter.ParameterType?.Name} [{parameter.Scale.ShortName}]";
+        }
+
+        /// <summary>
+        /// Checks whether the quantity parameter with the given name has numeric published values that all satisfy the comparison
         /// </summary>
         /// <param name="parameters">The parameters of the row; <c>null</c> for rows that have none.</param>
-        /// <param name="parameterTypeName">The name of the parameter type.</param>
-        /// <param name="threshold">The number to compare with, as a number or a string.</param>
+        /// <param name="parameterName">The name of the parameter, see <see cref="GetParameterName"/>.</param>
+        /// <param name="threshold">The number to compare with, as a number or an invariant culture string.</param>
         /// <param name="compare">The comparison of a published value with the threshold.</param>
-        /// <returns><c>true</c> when any published value of any value set matches; otherwise <c>false</c>.</returns>
-        private static bool HasPublishedValue(IEnumerable<ParameterBase> parameters, string parameterTypeName, object threshold, Func<double, double, bool> compare)
+        /// <returns><c>true</c> when the published value of every option and state matches; otherwise <c>false</c>.</returns>
+        private static bool HasPublishedValue(IEnumerable<ParameterBase> parameters, string parameterName, object threshold, Func<double, double, bool> compare)
         {
             if (parameters == null || !TryParseNumber(threshold, out var thresholdValue))
             {
@@ -157,29 +169,31 @@ namespace CDP4Composition.FilterOperators
             }
 
             return parameters
-                .Where(x => x.ParameterType?.Name == parameterTypeName)
-                .SelectMany(x => x.ValueSets.OfType<ParameterValueSetBase>())
-                .SelectMany(x => x.Published)
-                .Any(x => double.TryParse(x, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && compare(value, thresholdValue));
+                .Where(x => x.ParameterType is QuantityKind && GetParameterName(x) == parameterName)
+                .Select(x => x.ValueSets.OfType<ParameterValueSetBase>().SelectMany(valueSet => valueSet.Published).Where(value => value != "-").ToList())
+                .Any(values => values.Count > 0
+                               && values.All(value => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && compare(number, thresholdValue)));
         }
 
         /// <summary>
-        /// Converts a threshold entered in the filter editor to a number
+        /// Converts a threshold of the filter editor to a number
         /// </summary>
-        /// <param name="threshold">The threshold, either a number or text in the current or invariant culture.</param>
+        /// <param name="threshold">The threshold, either a number or text in the invariant culture, so that a saved filter means the same in every culture.</param>
         /// <param name="value">The converted number.</param>
         /// <returns><c>true</c> when the threshold is a number; otherwise <c>false</c>.</returns>
         private static bool TryParseNumber(object threshold, out double value)
         {
-            if (threshold is string text)
+            switch (threshold)
             {
-                return double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value)
-                       || double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+                case string text:
+                    return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+                case double or float or decimal or int or long or short or byte:
+                    value = Convert.ToDouble(threshold, CultureInfo.InvariantCulture);
+                    return true;
+                default:
+                    value = double.NaN;
+                    return false;
             }
-
-            value = threshold is IConvertible convertible ? convertible.ToDouble(CultureInfo.InvariantCulture) : double.NaN;
-
-            return !double.IsNaN(value);
         }
     }
 }
