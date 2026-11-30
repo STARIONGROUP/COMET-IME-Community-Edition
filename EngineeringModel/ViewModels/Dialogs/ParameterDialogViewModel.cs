@@ -27,12 +27,15 @@ namespace CDP4EngineeringModel.ViewModels
 {
     using System;
     using System.Collections.Generic;
+    using System.Globalization;
     using System.Linq;
     using System.Reactive;
     using System.Reactive.Linq;
+    using System.Windows;
 
     using CDP4Common.CommonData;
     using CDP4Common.EngineeringModelData;
+    using CDP4Common.Helpers;
     using CDP4Common.SiteDirectoryData;
 
     using CDP4CommonView;
@@ -43,6 +46,7 @@ namespace CDP4EngineeringModel.ViewModels
     using CDP4Composition.Mvvm.Types;
     using CDP4Composition.Navigation;
     using CDP4Composition.Navigation.Interfaces;
+    using CDP4Composition.Services;
 
     using CDP4Dal;
     using CDP4Dal.Operations;
@@ -63,6 +67,11 @@ namespace CDP4EngineeringModel.ViewModels
         /// The separators accepted between the short name and the value of a CSV line
         /// </summary>
         private static readonly char[] CsvSeparators = [',', ';'];
+
+        /// <summary>
+        /// The caption of the messages shown by the computed values import
+        /// </summary>
+        private const string ImportCaption = "Import computed values";
 
         /// <summary>
         /// Backing field for <see cref="AvailableValueSets" />
@@ -340,56 +349,12 @@ namespace CDP4EngineeringModel.ViewModels
             var canExecuteInspectStateDependenceCommand = this.WhenAny(vm => vm.SelectedStateDependence, s => s.Value != null);
             this.InspectStateDependenceCommand = ReactiveCommandCreator.Create(() => this.ExecuteInspectCommand(this.SelectedStateDependence), canExecuteInspectStateDependenceCommand);
 
-            var canImportComputedValues = this.WhenAnyValue(vm => vm.IsValueSetEditable, editable => editable && !this.IsReadOnly && this.IsArrayParameter);
+            // one value set only: an option or state dependent parameter has a component row per option/state with the same short name,
+            // and a new parameter has no value set to save the values to yet
+            var canImportComputedValues = this.WhenAnyValue(
+                vm => vm.IsValueSetEditable,
+                editable => editable && !this.IsReadOnly && this.IsArrayParameter && this.Thing.ValueSet.Count == 1 && !this.Thing.IsOptionDependent && this.Thing.StateDependence == null);
             this.ImportComputedValuesFromCsvCommand = ReactiveCommandCreator.Create(this.ExecuteImportComputedValuesFromCsvCommand, canImportComputedValues);
-        }
-
-        /// <summary>
-        /// Sets the computed value of every array component row whose short name matches a CSV line
-        /// </summary>
-        /// <param name="lines">The CSV lines, formatted as <c>short name,value</c> or <c>short name;value</c>; unmatched lines such as a header are ignored.</param>
-        internal void ImportComputedValues(IEnumerable<string> lines)
-        {
-            var values = new Dictionary<string, string>();
-
-            foreach (var line in lines.Where(l => l.IndexOfAny(CsvSeparators) > 0))
-            {
-                // short names cannot contain a separator, the value may (e.g. "0,5" in a ';' separated file)
-                var separatorIndex = line.IndexOfAny(CsvSeparators);
-                values[line.Substring(0, separatorIndex).Trim().Trim('"')] = line.Substring(separatorIndex + 1).Trim().Trim('"');
-            }
-
-            foreach (var row in Flatten(this.ValueSet).OfType<Dialogs.ParameterComponentValueRowViewModel>())
-            {
-                if (values.TryGetValue(row.Name, out var value))
-                {
-                    row.Computed = value;
-                }
-            }
-        }
-
-        /// <summary>
-        /// Gets the given rows and all their descendants
-        /// </summary>
-        /// <param name="rows">The root rows</param>
-        /// <returns>The rows and their descendants</returns>
-        private static IEnumerable<IRowViewModelBase<Thing>> Flatten(IEnumerable<IRowViewModelBase<Thing>> rows)
-        {
-            return rows.SelectMany(row => Flatten(row.ContainedRows).Prepend(row));
-        }
-
-        /// <summary>
-        /// Asks the user for a CSV file and imports its values as computed values
-        /// </summary>
-        private void ExecuteImportComputedValuesFromCsvCommand()
-        {
-            var filePath = ServiceLocator.Current.GetInstance<IOpenSaveFileDialogService>()
-                .GetOpenFileDialog(true, true, false, "CSV files (*.csv)|*.csv", ".csv", string.Empty, 1)?.FirstOrDefault();
-
-            if (filePath != null)
-            {
-                this.ImportComputedValues(System.IO.File.ReadAllLines(filePath));
-            }
         }
 
         /// <summary>
@@ -668,6 +633,125 @@ namespace CDP4EngineeringModel.ViewModels
             foreach (var parameterRowViewModel in this.ValueSet)
             {
                 parameterRowViewModel.CheckValues(this.SelectedScale);
+            }
+        }
+
+        /// <summary>
+        /// Sets the computed value of every array component row whose short name matches a CSV line
+        /// </summary>
+        /// <param name="lines">The CSV lines, formatted as <c>short name,value</c> or <c>short name;value</c>.</param>
+        /// <param name="problems">Receives a message for each non-empty line that is not imported, such as a header.</param>
+        /// <returns>The number of imported values.</returns>
+        internal int ImportComputedValues(IEnumerable<string> lines, ICollection<string> problems)
+        {
+            var rows = this.GetComponentRows().ToLookup(row => row.Name);
+            var imported = 0;
+
+            foreach (var line in lines)
+            {
+                // the first separator of a line is its separator, so the value may contain the other one (e.g. "0,5" in a ';' separated file)
+                var cells = line.Split(line.FirstOrDefault(CsvSeparators.Contains)).Select(cell => cell.Trim().Trim('"')).ToList();
+
+                if (cells.Count < 2 || !rows.Contains(cells[0]))
+                {
+                    if (!string.IsNullOrWhiteSpace(line))
+                    {
+                        problems.Add($"\"{line}\" does not match a component.");
+                    }
+
+                    continue;
+                }
+
+                foreach (var row in rows[cells[0]])
+                {
+                    var value = NormalizeNumber(cells[1], row.ParameterType);
+                    var validationMessage = string.IsNullOrWhiteSpace(value) ? "The value is empty." : ParameterValueValidator.Validate(value, row.ParameterType, row.Scale);
+
+                    if (!string.IsNullOrWhiteSpace(validationMessage))
+                    {
+                        problems.Add($"{cells[0]}: {validationMessage}");
+                        continue;
+                    }
+
+                    row.Computed = value;
+                    imported++;
+                }
+            }
+
+            return imported;
+        }
+
+        /// <summary>
+        /// Gets the array component rows of the value set
+        /// </summary>
+        /// <returns>The <see cref="Dialogs.ParameterComponentValueRowViewModel"/>s.</returns>
+        private IEnumerable<Dialogs.ParameterComponentValueRowViewModel> GetComponentRows()
+        {
+            return this.ValueSet.SelectMany(row => row.ContainedRows).OfType<Dialogs.ParameterComponentValueRowViewModel>();
+        }
+
+        /// <summary>
+        /// Converts a number written in the current culture (e.g. "0,5") to the invariant culture used by value sets
+        /// </summary>
+        /// <param name="value">The value read from the file.</param>
+        /// <param name="parameterType">The <see cref="ParameterType"/> of the value.</param>
+        /// <returns>The invariant number, or <paramref name="value"/> when it is not a quantity or already invariant.</returns>
+        private static string NormalizeNumber(string value, ParameterType parameterType)
+        {
+            return parameterType is QuantityKind
+                   && !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _)
+                   && double.TryParse(value, NumberStyles.Float, CultureInfo.CurrentCulture, out var number)
+                ? number.ToString(CultureInfo.InvariantCulture)
+                : value;
+        }
+
+        /// <summary>
+        /// Asks the user for a CSV file, imports its values as computed values and offers to switch to the computed values
+        /// </summary>
+        private void ExecuteImportComputedValuesFromCsvCommand()
+        {
+            var filePath = ServiceLocator.Current.GetInstance<IOpenSaveFileDialogService>()
+                .GetOpenFileDialog(true, true, false, "CSV files (*.csv)|*.csv", ".csv", string.Empty, 1)?.FirstOrDefault();
+
+            if (filePath == null)
+            {
+                return;
+            }
+
+            var messageBoxService = ServiceLocator.Current.GetInstance<IMessageBoxService>();
+            string[] lines;
+
+            try
+            {
+                lines = System.IO.File.ReadAllLines(filePath);
+            }
+            catch (Exception exception) when (exception is System.IO.IOException or UnauthorizedAccessException)
+            {
+                messageBoxService.Show(exception.Message, ImportCaption, MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            var problems = new List<string>();
+            var imported = this.ImportComputedValues(lines, problems);
+            var message = $"{imported} computed value(s) imported.";
+
+            if (problems.Count > 0)
+            {
+                message += $"{Environment.NewLine}{Environment.NewLine}Not imported:{Environment.NewLine}{string.Join(Environment.NewLine, problems)}";
+            }
+
+            if (imported == 0)
+            {
+                messageBoxService.Show(message, ImportCaption, MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            message += $"{Environment.NewLine}{Environment.NewLine}Set the switch to COMPUTED?";
+
+            if (messageBoxService.Show(message, ImportCaption, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            {
+                // the component rows share their switch: setting one sets all
+                this.GetComponentRows().First().Switch = ParameterSwitchKind.COMPUTED;
             }
         }
     }
