@@ -179,13 +179,24 @@ namespace CDP4EngineeringModel.ViewModels.Dialogs
         /// </summary>
         /// <param name="name">The name of the column</param>
         /// <param name="objectType">The type of cell object</param>
-        private void AddColumnToTables(string name, Type objectType)
+        /// <returns>The unique name of the added column, which can differ from <paramref name="name"/> when it is already in use</returns>
+        private string AddColumnToTables(string name, Type objectType)
         {
-            this.ManualValueTable.Columns.Add(name, objectType);
-            this.ActualValueTable.Columns.Add(name, objectType);
-            this.ReferenceValueTable.Columns.Add(name, objectType);
-            this.ComputedValueTable.Columns.Add(name, objectType);
-            this.PublishedValueTable.Columns.Add(name, objectType);
+            var uniqueName = name;
+            var suffix = 1;
+
+            while (this.ManualValueTable.Columns.Contains(uniqueName))
+            {
+                uniqueName = $"{name}_{suffix++}";
+            }
+
+            this.ManualValueTable.Columns.Add(uniqueName, objectType);
+            this.ActualValueTable.Columns.Add(uniqueName, objectType);
+            this.ReferenceValueTable.Columns.Add(uniqueName, objectType);
+            this.ComputedValueTable.Columns.Add(uniqueName, objectType);
+            this.PublishedValueTable.Columns.Add(uniqueName, objectType);
+
+            return uniqueName;
         }
 
         /// <summary>
@@ -206,76 +217,51 @@ namespace CDP4EngineeringModel.ViewModels.Dialogs
                 return;
             }
 
-            foreach (var parameterTypeAssignment in this.ParameterType.IndependentParameterType.ToList())
-            {
-                if (parameterTypeAssignment.ParameterType is CompoundParameterType compoundParameterType)
-                {
-                    // add a column for each component
-                    foreach (ParameterTypeComponent parameterTypeComponent in compoundParameterType.Component)
-                    {
-                        var columnName = parameterTypeComponent.ShortName;
-
-                        this.AddColumnToTables(columnName, typeof(object));
-
-                        this.ValueColumns.Add(
-                            new ParameterTypeAllocationColumn
-                            {
-                                FieldName = columnName,
-                                DisplayName = parameterTypeComponent.Scale != null ? $"{columnName} [{parameterTypeComponent.Scale.ShortName}]" : columnName,
-                                Assignment = parameterTypeAssignment
-                            });
-                    }
-                }
-                else
-                {
-                    var columnName = parameterTypeAssignment.ParameterType.ShortName;
-                    this.AddColumnToTables(columnName, typeof(object));
-
-                    this.ValueColumns.Add(
-                        new ParameterTypeAllocationColumn
-                        {
-                            FieldName = columnName,
-                            DisplayName = parameterTypeAssignment.MeasurementScale != null ? $"{columnName} [{parameterTypeAssignment.MeasurementScale.ShortName}]" : columnName,
-                            Assignment = parameterTypeAssignment
-                        });
-                }
-            }
-
-            foreach (var parameterTypeAssignment in this.ParameterType.DependentParameterType.ToList())
-            {
-                if (parameterTypeAssignment.ParameterType is CompoundParameterType compoundParameterType)
-                {
-                    // add a column for each component
-                    foreach (ParameterTypeComponent parameterTypeComponent in compoundParameterType.Component)
-                    {
-                        var columnName = parameterTypeComponent.ShortName;
-                        this.AddColumnToTables(columnName, typeof(object));
-
-                        this.ValueColumns.Add(
-                            new ParameterTypeAllocationColumn
-                            {
-                                FieldName = columnName,
-                                DisplayName = parameterTypeComponent.Scale != null ? $"{columnName} [{parameterTypeComponent.Scale.ShortName}]" : columnName,
-                                Assignment = parameterTypeAssignment
-                            });
-                    }
-                }
-                else
-                {
-                    var columnName = parameterTypeAssignment.ParameterType.ShortName;
-                    this.AddColumnToTables(columnName, typeof(object));
-
-                    this.ValueColumns.Add(
-                        new ParameterTypeAllocationColumn
-                        {
-                            FieldName = columnName,
-                            DisplayName = parameterTypeAssignment.MeasurementScale != null ? $"{columnName} [{parameterTypeAssignment.MeasurementScale.ShortName}]" : columnName,
-                            Assignment = parameterTypeAssignment
-                        });
-                }
-            }
+            this.AddAssignmentColumns(this.ParameterType.IndependentParameterType.ToList());
+            this.AddAssignmentColumns(this.ParameterType.DependentParameterType.ToList());
 
             this.AddRowsToTables(columns);
+        }
+
+        /// <summary>
+        /// Adds the table and grid columns for the provided assignments
+        /// </summary>
+        /// <param name="assignments">The <see cref="IParameterTypeAssignment"/>s</param>
+        private void AddAssignmentColumns(IEnumerable<IParameterTypeAssignment> assignments)
+        {
+            foreach (var parameterTypeAssignment in assignments)
+            {
+                if (parameterTypeAssignment.ParameterType is CompoundParameterType compoundParameterType)
+                {
+                    // add a column for each component
+                    foreach (ParameterTypeComponent parameterTypeComponent in compoundParameterType.Component)
+                    {
+                        var columnName = parameterTypeComponent.ShortName;
+                        var fieldName = this.AddColumnToTables(columnName, typeof(object));
+
+                        this.ValueColumns.Add(
+                            new ParameterTypeAllocationColumn
+                            {
+                                FieldName = fieldName,
+                                DisplayName = parameterTypeComponent.Scale != null ? $"{columnName} [{parameterTypeComponent.Scale.ShortName}]" : columnName,
+                                Assignment = parameterTypeAssignment
+                            });
+                    }
+                }
+                else
+                {
+                    var columnName = parameterTypeAssignment.ParameterType.ShortName;
+                    var fieldName = this.AddColumnToTables(columnName, typeof(object));
+
+                    this.ValueColumns.Add(
+                        new ParameterTypeAllocationColumn
+                        {
+                            FieldName = fieldName,
+                            DisplayName = parameterTypeAssignment.MeasurementScale != null ? $"{columnName} [{parameterTypeAssignment.MeasurementScale.ShortName}]" : columnName,
+                            Assignment = parameterTypeAssignment
+                        });
+                }
+            }
         }
 
         /// <summary>
