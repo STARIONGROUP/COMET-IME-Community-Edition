@@ -87,6 +87,14 @@ namespace CDP4Composition.Tests.FilterOperators
         {
             Assert.That(this.handler.GetValues(), Is.EqualTo(new[] { "mass", "power" }));
             Assert.That(new ParameterValueFilterOperatorHandler([], FieldName).GetValues(), Is.Empty);
+
+            var gram = new RatioScale(Guid.NewGuid(), null, null) { ShortName = "g" };
+            var elementDefinition = new ElementDefinition(Guid.NewGuid(), null, null);
+            elementDefinition.Parameter.Add(CreateParameter(this.mass, "2500", gram));
+            elementDefinition.Parameter.Add(CreateParameter(new BooleanParameterType(Guid.NewGuid(), null, null) { Name = "on" }, "true"));
+            var row = new ParameterTestRowViewModel(elementDefinition, this.session.Object);
+
+            Assert.That(new ParameterValueFilterOperatorHandler([this.lightComRow, row], FieldName).GetValues(), Is.EqualTo(new[] { "mass", "mass [g]", "power" }));
         }
 
         [Test]
@@ -125,6 +133,34 @@ namespace CDP4Composition.Tests.FilterOperators
             Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueGreaterOrEqual}([Parameters], 'mass', 10)", this.heavyComRow), Is.True);
             Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueGreaterThan}([Parameters], 'mass', 10)", this.heavyComRow), Is.False);
             Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueGreaterThan}([Parameters], 'mass', 0)", new ParameterTestRowViewModel(new ElementDefinition(), this.session.Object)), Is.False);
+            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueLessThan}([Parameters], 'mass', #2026-01-01#)", this.lightComRow), Is.False);
+            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueLessThan}([Parameters], 'mass', '2,6')", this.lightComRow), Is.False);
+        }
+
+        [Test]
+        public void VerifyParameterValueFunctionsWithSeveralValuesAndScales()
+        {
+            var gram = new RatioScale(Guid.NewGuid(), null, null) { ShortName = "g" };
+            var elementDefinition = new ElementDefinition(Guid.NewGuid(), null, null);
+            var optionDependentMass = CreateParameter(this.mass, "2");
+            optionDependentMass.ValueSet.Add(new ParameterValueSet(Guid.NewGuid(), null, null) { Published = new ValueArray<string>(["10"]) });
+            optionDependentMass.ValueSet.Add(new ParameterValueSet(Guid.NewGuid(), null, null) { Published = new ValueArray<string>(["-"]) });
+            elementDefinition.Parameter.Add(optionDependentMass);
+            elementDefinition.Parameter.Add(CreateParameter(this.power, "2500", gram));
+            elementDefinition.Parameter.Add(CreateParameter(new BooleanParameterType(Guid.NewGuid(), null, null) { Name = "on" }, "true"));
+            var row = new ParameterTestRowViewModel(elementDefinition, this.session.Object);
+
+            // every option and state has to match; unpublished values are ignored
+            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueLessThan}([Parameters], 'mass', 3)", row), Is.False);
+            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueLessThan}([Parameters], 'mass', 11)", row), Is.True);
+            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueGreaterThan}([Parameters], 'mass', 1)", row), Is.True);
+
+            // values are only compared within their scale
+            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueLessThan}([Parameters], 'power', 5000)", row), Is.False);
+            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueLessThan}([Parameters], 'power [g]', 5000)", row), Is.True);
+
+            // only quantities are compared
+            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueEqual}([Parameters], 'on', 1)", row), Is.False);
         }
 
         private static bool Fit(string filter, ParameterTestRowViewModel row)
@@ -152,9 +188,9 @@ namespace CDP4Composition.Tests.FilterOperators
             return new ParameterTestRowViewModel(elementDefinition, this.session.Object);
         }
 
-        private static Parameter CreateParameter(ParameterType parameterType, string published)
+        private static Parameter CreateParameter(ParameterType parameterType, string published, MeasurementScale scale = null)
         {
-            var parameter = new Parameter(Guid.NewGuid(), null, null) { ParameterType = parameterType };
+            var parameter = new Parameter(Guid.NewGuid(), null, null) { ParameterType = parameterType, Scale = scale };
             parameter.ValueSet.Add(new ParameterValueSet(Guid.NewGuid(), null, null) { Published = new ValueArray<string>([published]) });
 
             return parameter;
