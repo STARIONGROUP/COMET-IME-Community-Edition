@@ -38,9 +38,6 @@ namespace CDP4EngineeringModel.Tests.Dialogs
 
     using NUnit.Framework;
 
-    /// <summary>
-    /// Suite of tests for the <see cref="SampledFunctionParameterTypeValueSetGridViewModel"/>
-    /// </summary>
     [TestFixture]
     public class SampledFunctionParameterTypeValueSetGridViewModelTestFixture
     {
@@ -54,35 +51,90 @@ namespace CDP4EngineeringModel.Tests.Dialogs
         }
 
         [Test]
-        public void VerifyThatAssignmentsWithTheSameShortNameDoNotThrowAndGetUniqueFieldNames()
+        public void VerifyPopulateSampledFunctionParameterTypeValueGrid()
         {
-            var independentType = new SimpleQuantityKind(Guid.NewGuid(), this.cache, this.uri) { Name = "first", ShortName = "a" };
-            var dependentType = new SimpleQuantityKind(Guid.NewGuid(), this.cache, this.uri) { Name = "second", ShortName = "a" };
+            var viewModel = this.CreateViewModel(new ParameterType[] { this.CreateQuantityKind("a") }, new ParameterType[] { this.CreateQuantityKind("a") }, "1", "2");
 
+            Assert.That(viewModel.PopulateSampledFunctionParameterTypeValueGrid, Throws.Nothing);
+            Assert.That(viewModel.ValueColumns.Select(c => c.FieldName), Is.EqualTo(new[] { "a", "a_1" }));
+            Assert.That(viewModel.ValueColumns.Select(c => c.DisplayName), Is.All.EqualTo("a"));
+            Assert.That(viewModel.ManualValueTable.Rows.Count, Is.EqualTo(1));
+            AssertManualValues(viewModel, "1", "2");
+
+            // equal component short names, and a short name equal to a generated one
+            viewModel = this.CreateViewModel(
+                new ParameterType[] { this.CreateVector("x", "y") },
+                new ParameterType[] { this.CreateVector("x", "y"), this.CreateQuantityKind("x_1") },
+                "1", "2", "3", "4", "5");
+
+            viewModel.PopulateSampledFunctionParameterTypeValueGrid();
+            Assert.That(viewModel.ValueColumns.Select(c => c.FieldName), Is.EqualTo(new[] { "x", "y", "x_1", "y_1", "x_1_1" }));
+            AssertManualValues(viewModel, "1", "2", "3", "4", "5");
+
+            // column names are case insensitive
+            viewModel = this.CreateViewModel(new ParameterType[] { this.CreateQuantityKind("a") }, new ParameterType[] { this.CreateQuantityKind("A") }, "1", "2");
+
+            viewModel.PopulateSampledFunctionParameterTypeValueGrid();
+            Assert.That(viewModel.ValueColumns.Select(c => c.FieldName), Is.EqualTo(new[] { "a", "A_1" }));
+            AssertManualValues(viewModel, "1", "2");
+
+            // missing short names get a generated column name
+            viewModel = this.CreateViewModel(new ParameterType[] { this.CreateQuantityKind(null) }, new ParameterType[] { this.CreateQuantityKind(string.Empty) }, "1", "2");
+
+            Assert.That(viewModel.PopulateSampledFunctionParameterTypeValueGrid, Throws.Nothing);
+            Assert.That(viewModel.ValueColumns.Select(c => c.FieldName), Is.EqualTo(new[] { "Column1", "Column2" }));
+            AssertManualValues(viewModel, "1", "2");
+        }
+
+        private static void AssertManualValues(SampledFunctionParameterTypeValueSetGridViewModel viewModel, params string[] expectedValues)
+        {
+            var row = viewModel.ManualValueTable.Rows[0];
+
+            Assert.That(viewModel.ValueColumns.Select(c => row[c.FieldName]), Is.EqualTo(expectedValues));
+        }
+
+        private SampledFunctionParameterTypeValueSetGridViewModel CreateViewModel(ParameterType[] independentTypes, ParameterType[] dependentTypes, params string[] manualValues)
+        {
             var sampledFunction = new SampledFunctionParameterType(Guid.NewGuid(), this.cache, this.uri) { Name = "sampled", ShortName = "sf" };
 
-            sampledFunction.IndependentParameterType.Add(new IndependentParameterTypeAssignment(Guid.NewGuid(), this.cache, this.uri) { ParameterType = independentType });
-            sampledFunction.DependentParameterType.Add(new DependentParameterTypeAssignment(Guid.NewGuid(), this.cache, this.uri) { ParameterType = dependentType });
+            foreach (var independentType in independentTypes)
+            {
+                sampledFunction.IndependentParameterType.Add(new IndependentParameterTypeAssignment(Guid.NewGuid(), this.cache, this.uri) { ParameterType = independentType });
+            }
+
+            foreach (var dependentType in dependentTypes)
+            {
+                sampledFunction.DependentParameterType.Add(new DependentParameterTypeAssignment(Guid.NewGuid(), this.cache, this.uri) { ParameterType = dependentType });
+            }
+
+            var emptyValues = manualValues.Select(_ => "-").ToList();
 
             var valueSet = new ParameterValueSet(Guid.NewGuid(), this.cache, this.uri)
             {
-                Manual = new ValueArray<string>(new[] { "1", "2" }),
-                Computed = new ValueArray<string>(new[] { "-", "-" }),
-                Reference = new ValueArray<string>(new[] { "-", "-" }),
-                Published = new ValueArray<string>(new[] { "-", "-" })
+                Manual = new ValueArray<string>(manualValues),
+                Computed = new ValueArray<string>(emptyValues),
+                Reference = new ValueArray<string>(emptyValues),
+                Published = new ValueArray<string>(emptyValues)
             };
 
-            var viewModel = new SampledFunctionParameterTypeValueSetGridViewModel(valueSet, sampledFunction, true);
+            return new SampledFunctionParameterTypeValueSetGridViewModel(valueSet, sampledFunction, true);
+        }
 
-            Assert.DoesNotThrow(() => viewModel.PopulateSampledFunctionParameterTypeValueGrid());
+        private SimpleQuantityKind CreateQuantityKind(string shortName)
+        {
+            return new SimpleQuantityKind(Guid.NewGuid(), this.cache, this.uri) { Name = shortName, ShortName = shortName };
+        }
 
-            Assert.AreEqual(2, viewModel.ValueColumns.Count);
-            Assert.AreEqual(2, viewModel.ValueColumns.Select(c => c.FieldName).Distinct().Count());
-            Assert.IsTrue(viewModel.ValueColumns.All(c => c.DisplayName == "a"));
+        private CompoundParameterType CreateVector(params string[] componentShortNames)
+        {
+            var vector = new CompoundParameterType(Guid.NewGuid(), this.cache, this.uri) { Name = "vector", ShortName = "vector" };
 
-            Assert.AreEqual(1, viewModel.ManualValueTable.Rows.Count);
-            Assert.AreEqual("1", viewModel.ManualValueTable.Rows[0][viewModel.ValueColumns[0].FieldName]);
-            Assert.AreEqual("2", viewModel.ManualValueTable.Rows[0][viewModel.ValueColumns[1].FieldName]);
+            foreach (var componentShortName in componentShortNames)
+            {
+                vector.Component.Add(new ParameterTypeComponent(Guid.NewGuid(), this.cache, this.uri) { ShortName = componentShortName, ParameterType = this.CreateQuantityKind("q") });
+            }
+
+            return vector;
         }
     }
 }

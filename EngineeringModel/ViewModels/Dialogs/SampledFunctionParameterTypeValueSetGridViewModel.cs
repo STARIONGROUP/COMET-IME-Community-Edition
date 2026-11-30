@@ -182,7 +182,7 @@ namespace CDP4EngineeringModel.ViewModels.Dialogs
         /// <returns>The unique name of the added column, which can differ from <paramref name="name"/> when it is already in use</returns>
         private string AddColumnToTables(string name, Type objectType)
         {
-            var uniqueName = name;
+            var uniqueName = name ?? string.Empty;
             var suffix = 1;
 
             while (this.ManualValueTable.Columns.Contains(uniqueName))
@@ -190,13 +190,14 @@ namespace CDP4EngineeringModel.ViewModels.Dialogs
                 uniqueName = $"{name}_{suffix++}";
             }
 
-            this.ManualValueTable.Columns.Add(uniqueName, objectType);
-            this.ActualValueTable.Columns.Add(uniqueName, objectType);
-            this.ReferenceValueTable.Columns.Add(uniqueName, objectType);
-            this.ComputedValueTable.Columns.Add(uniqueName, objectType);
-            this.PublishedValueTable.Columns.Add(uniqueName, objectType);
+            // an empty name is replaced by a generated one (Column1, ...) by the table
+            var columnName = this.ManualValueTable.Columns.Add(uniqueName, objectType).ColumnName;
+            this.ActualValueTable.Columns.Add(columnName, objectType);
+            this.ReferenceValueTable.Columns.Add(columnName, objectType);
+            this.ComputedValueTable.Columns.Add(columnName, objectType);
+            this.PublishedValueTable.Columns.Add(columnName, objectType);
 
-            return uniqueName;
+            return columnName;
         }
 
         /// <summary>
@@ -210,17 +211,15 @@ namespace CDP4EngineeringModel.ViewModels.Dialogs
 
             this.ValueColumns.Clear();
 
-            var columns = this.ParameterType.NumberOfValues;
-
             if (this.ParameterType == null)
             {
                 return;
             }
 
-            this.AddAssignmentColumns(this.ParameterType.IndependentParameterType.ToList());
-            this.AddAssignmentColumns(this.ParameterType.DependentParameterType.ToList());
+            this.AddAssignmentColumns(this.ParameterType.IndependentParameterType);
+            this.AddAssignmentColumns(this.ParameterType.DependentParameterType);
 
-            this.AddRowsToTables(columns);
+            this.AddRowsToTables(this.ParameterType.NumberOfValues);
         }
 
         /// <summary>
