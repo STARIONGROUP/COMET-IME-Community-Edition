@@ -424,13 +424,29 @@ namespace BasicRdl.ViewModels
             var isAllDependentParameterTypeAssignmentsInRdl = this.DependentParameterTypes.Select(x => x.ParameterType).All(parametertypes.Contains);
             var isAllDependentParameterTypeAssignmentsValidated = this.DependentParameterTypes.All(x => x.ParameterType != null && (!(x.ParameterType is QuantityKind) || x.Scale != null) && !x.HasError);
 
+            var hasNoDuplicateIndependentParameterTypes = HasNoDuplicates(this.IndependentParameterTypes.Select(x => x.ParameterType));
+            var hasNoDuplicateDependentParameterTypes = HasNoDuplicates(this.DependentParameterTypes.Select(x => x.ParameterType));
+
             this.OkCanExecute = this.OkCanExecute &&
+                                hasNoDuplicateIndependentParameterTypes &&
+                                hasNoDuplicateDependentParameterTypes &&
                                 this.IndependentParameterTypes.Count > 0 &&
                                 this.DependentParameterTypes.Count > 0 &&
                                 isAllIndependentParameterTypeAssignmentsInRdl &&
                                 isAllIndependentParameterTypeAssignmentsValidated &&
                                 isAllDependentParameterTypeAssignmentsInRdl &&
                                 isAllDependentParameterTypeAssignmentsValidated;
+        }
+
+        /// <summary>
+        /// Asserts that no <see cref="ParameterType"/> is used more than once
+        /// </summary>
+        /// <param name="parameterTypes">The assigned <see cref="ParameterType"/>s</param>
+        /// <returns>True if every non-null <see cref="ParameterType"/> occurs once</returns>
+        private static bool HasNoDuplicates(IEnumerable<ParameterType> parameterTypes)
+        {
+            var iids = parameterTypes.Where(x => x != null).Select(x => x.Iid).ToList();
+            return iids.Distinct().Count() == iids.Count;
         }
 
         /// <summary>
