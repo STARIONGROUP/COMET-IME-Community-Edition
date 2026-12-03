@@ -87,6 +87,13 @@
                                   IsReadOnly="True"/>
                 </lc:LayoutItem>
                 <views:ParameterValueSetLayoutItem Visibility="{Binding IsSampledFunctionParameter, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                <lc:LayoutItem Visibility="{Binding IsArrayParameter, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Button HorizontalAlignment="Left"
+                            Padding="5,2"
+                            Command="{Binding ImportComputedValuesFromCsvCommand}"
+                            Content="Import computed values from CSV..."
+                            ToolTip="Each line of the CSV file holds a component short name and its value, e.g. C1_1,0.5" />
+                </lc:LayoutItem>
             </lc:LayoutGroup>
             <lc:LayoutGroup ItemSpace="15" Header="Values" Visibility="{Binding IsSampledFunctionParameter, Converter={StaticResource BooleanToVisibilityConverter}}" Orientation="Vertical">
                 <lc:LayoutItem Label="Displayed ValueSet: ">

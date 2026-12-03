@@ -505,6 +505,57 @@ namespace CDP4EngineeringModel.Tests.Dialogs
             Assert.IsTrue(vm.OkCanExecute);
         }
 
+        [Test]
+        [SetCulture("de-DE")]
+        public void VerifyImportComputedValues()
+        {
+            var scalarVm = new ParameterDialogViewModel(this.parameter, this.thingTransaction, this.session.Object, true, ThingDialogKind.Create, this.thingDialogNavigationService.Object, this.elementDefinitionClone);
+
+            Assert.That(scalarVm.IsArrayParameter, Is.False);
+            Assert.That(((ICommand)scalarVm.ImportComputedValuesFromCsvCommand).CanExecute(null), Is.False);
+
+            var arrayPt = new ArrayParameterType(Guid.NewGuid(), this.cache, this.uri);
+            arrayPt.Component.Add(new ParameterTypeComponent(Guid.NewGuid(), this.cache, this.uri) { ShortName = "C1", ParameterType = this.simpleQt, Scale = this.realScale });
+            arrayPt.Component.Add(new ParameterTypeComponent(Guid.NewGuid(), this.cache, this.uri) { ShortName = "C2", ParameterType = this.simpleQt, Scale = this.realScale });
+            arrayPt.Component.Add(new ParameterTypeComponent(Guid.NewGuid(), this.cache, this.uri) { ShortName = "C3", ParameterType = this.simpleQt, Scale = this.realScale });
+            this.parameter.ParameterType = arrayPt;
+            this.parameter.Scale = null;
+            this.PopulateValueSet(this.parameter.ValueSet.Single(), new[] { "-", "-", "-" });
+
+            var vm = new ParameterDialogViewModel(this.parameter, this.thingTransaction, this.session.Object, true, ThingDialogKind.Create, this.thingDialogNavigationService.Object, this.elementDefinitionClone);
+
+            Assert.That(vm.IsArrayParameter, Is.True);
+            Assert.That(((ICommand)vm.ImportComputedValuesFromCsvCommand).CanExecute(null), Is.True);
+
+            var problems = new List<string>();
+            var imported = vm.ImportComputedValues(new[] { "Short name,Value", "C1,0.5", "\"C2\";\"0,7\"", "C3,abc", "unknown,3", "", "C3" }, problems);
+
+            var computed = vm.ValueSet.Single().ContainedRows.Cast<ParameterComponentValueRowViewModel>().Select(row => row.Computed);
+            Assert.That(imported, Is.EqualTo(2));
+            Assert.That(computed, Is.EqualTo(new[] { "0.5", "0.7", "-" }));
+            Assert.That(problems, Has.Count.EqualTo(4));
+            Assert.That(problems, Has.Some.StartsWith("C3:"));
+
+            problems.Clear();
+            imported = vm.ImportComputedValues(new[] { "C1,", "C3,2,," }, problems);
+
+            Assert.That(imported, Is.EqualTo(1));
+            Assert.That(computed, Is.EqualTo(new[] { "0.5", "0.7", "2" }));
+            Assert.That(problems, Is.EqualTo(new[] { "C1: The value is empty." }));
+
+            vm.IsOptionDependent = true;
+            Assert.That(((ICommand)vm.ImportComputedValuesFromCsvCommand).CanExecute(null), Is.False);
+
+            this.parameter.IsOptionDependent = true;
+            vm = new ParameterDialogViewModel(this.parameter, this.thingTransaction, this.session.Object, true, ThingDialogKind.Update, this.thingDialogNavigationService.Object, this.elementDefinitionClone);
+            Assert.That(((ICommand)vm.ImportComputedValuesFromCsvCommand).CanExecute(null), Is.False, "option dependent");
+
+            this.parameter.IsOptionDependent = false;
+            this.parameter.ValueSet.Clear();
+            vm = new ParameterDialogViewModel(this.parameter, this.thingTransaction, this.session.Object, true, ThingDialogKind.Create, this.thingDialogNavigationService.Object, this.elementDefinitionClone);
+            Assert.That(((ICommand)vm.ImportComputedValuesFromCsvCommand).CanExecute(null), Is.False, "no value set");
+        }
+
         private void PopulateValueSet(ParameterValueSet set, IEnumerable<string> values)
         {
             set.Manual = new ValueArray<string>(values);
