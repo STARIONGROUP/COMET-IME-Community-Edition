@@ -12,6 +12,7 @@
              xmlns:dxb="http://schemas.devexpress.com/winfx/2008/xaml/bars"
              xmlns:dynamic="clr-namespace:System.Dynamic;assembly=System.Core"
              xmlns:cdp4Composition="clr-namespace:CDP4Composition;assembly=CDP4Composition"
+             xmlns:converters="clr-namespace:CDP4Composition.Converters;assembly=CDP4Composition"
              Height="1000"
              Width="800"
              MaxWidth="800"
@@ -20,6 +21,7 @@
     <dx:DXWindow.Resources>
         <ResourceDictionary>
             <cdp4Composition:ThingToIconUriConverter x:Key="ThingToIconUriConverter" />
+            <converters:BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="pack://application:,,,/CDP4Composition;component/CommonView/Resources/ErrorTemplate.xaml"/>
                 <ResourceDictionary Source="pack://application:,,,/CDP4Composition;component/CommonView/Resources/CDP4Styles.xaml"/>
@@ -277,6 +279,8 @@
             <items:HyperLinkLayoutGroup />
             <items:AdvancedLayoutGroup />
         </dxlc:LayoutGroup>
+        <items:WarningLayoutItem Visibility="{Binding HasDuplicateParameterType, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                 WarningText="The same parameter short name is used more than once. This is allowed but not recommended: the value columns will have the same name and can only be told apart by their order." />
         <items:UserValidationButtonsLayoutGroup />
         <items:ErrorMessageLayoutGroup />
     </dxlc:LayoutControl>
