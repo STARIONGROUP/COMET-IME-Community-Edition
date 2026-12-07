@@ -162,6 +162,25 @@ namespace CDP4SiteDirectory.Tests.Dialogs
         }
 
         [Test]
+        public async Task VerifyThatPermissionCanBeCorrectedAfterFailedWrite()
+        {
+            var vm = new PersonRoleDialogViewModel(this.personRole, this.transaction, this.session.Object, true, ThingDialogKind.Update, null, this.clone);
+            var row = vm.PersonPermission.First();
+
+            this.session.Setup(x => x.Write(It.IsAny<OperationContainer>())).Throws(new Exception("test"));
+            row.AccessRight = PersonAccessRightKind.MODIFY;
+            ((ICommand)vm.OkCommand).Execute(default);
+            Assert.IsNotNull(vm.WriteException);
+
+            this.session.Setup(x => x.Write(It.IsAny<OperationContainer>())).Returns(Task.CompletedTask);
+            row.AccessRight = PersonAccessRightKind.READ;
+            await vm.OkCommand.Execute();
+
+            Assert.IsTrue(vm.DialogResult.Value);
+            Assert.AreEqual(PersonAccessRightKind.READ, ((PersonPermission)this.transaction.GetClone(row.Thing)).AccessRight);
+        }
+
+        [Test]
         public void VerifyThatAllPersonPermissionsAreSet()
         {
             var vm = new PersonRoleDialogViewModel(this.personRole, this.transaction, this.session.Object, true, ThingDialogKind.Create, null, this.clone);

@@ -131,8 +131,12 @@ namespace CDP4SiteDirectory.ViewModels
                 }
                 else if (this.dialogKind == ThingDialogKind.Update)
                 {
-                    var updatedPermission = participantPermission.Thing.Clone(false);
-                    var index = this.Thing.ParticipantPermission.FindIndex(x => x.Iid == updatedPermission.Iid);
+                    var index = this.Thing.ParticipantPermission.FindIndex(x => x.Iid == participantPermission.Thing.Iid);
+
+                    // reuse the clone of a previous (failed) write attempt so the transaction picks up the corrected value
+                    var updatedPermission = index != -1 && this.Thing.ParticipantPermission[index] != participantPermission.Thing
+                        ? this.Thing.ParticipantPermission[index]
+                        : participantPermission.Thing.Clone(false);
                     if (index != -1 && updatedPermission.AccessRight == participantPermission.AccessRight)
                     {
                         continue;

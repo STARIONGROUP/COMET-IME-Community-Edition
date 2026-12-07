@@ -182,5 +182,24 @@ namespace CDP4SiteDirectory.Tests.Dialogs
 
             Assert.AreEqual(ParticipantAccessRightKind.READ, vm.ParticipantPermission.First().AccessRight);
         }
+
+        [Test]
+        public async Task VerifyThatPermissionCanBeCorrectedAfterFailedWrite()
+        {
+            var vm = new ParticipantRoleDialogViewModel(this.participantRole, this.transaction, this.session.Object, true, ThingDialogKind.Update, null, this.clone);
+            var row = vm.ParticipantPermission.First();
+
+            this.session.Setup(x => x.Write(It.IsAny<OperationContainer>())).Throws(new Exception("test"));
+            row.AccessRight = ParticipantAccessRightKind.MODIFY;
+            ((ICommand)vm.OkCommand).Execute(default);
+            Assert.IsNotNull(vm.WriteException);
+
+            this.session.Setup(x => x.Write(It.IsAny<OperationContainer>())).Returns(Task.CompletedTask);
+            row.AccessRight = ParticipantAccessRightKind.READ;
+            await vm.OkCommand.Execute();
+
+            Assert.IsTrue(vm.DialogResult.Value);
+            Assert.AreEqual(ParticipantAccessRightKind.READ, ((ParticipantPermission)this.transaction.GetClone(row.Thing)).AccessRight);
+        }
     }
 }
