@@ -105,36 +105,31 @@ namespace CDP4Composition.Tests.FilterOperators
 
             this.handler.SetOperators(eventArgs);
 
-            Assert.That(eventArgs.Operators.Select(x => x.CustomFunctionName), Is.EqualTo(new[]
-            {
-                ParameterValueFilterOperatorHandler.ParameterValueLessThan,
-                ParameterValueFilterOperatorHandler.ParameterValueLessOrEqual,
-                ParameterValueFilterOperatorHandler.ParameterValueEqual,
-                ParameterValueFilterOperatorHandler.ParameterValueGreaterOrEqual,
-                ParameterValueFilterOperatorHandler.ParameterValueGreaterThan
-            }));
+            Assert.That(eventArgs.Operators.Select(x => x.CustomFunctionName), Is.EqualTo(new[] { ParameterValueFilterOperatorHandler.ParameterValueFunction }));
+            Assert.That(eventArgs.Operators.Single().Caption, Is.EqualTo(ParameterValueFilterOperatorHandler.ParameterOperatorCaption));
         }
 
         [Test]
         public void VerifyParameterValueFunctions()
         {
-            var issueFilter = $"[OwnerShortName] = 'COM' And {ParameterValueFilterOperatorHandler.ParameterValueLessThan}([Parameters], 'mass', 3) And {ParameterValueFilterOperatorHandler.ParameterValueLessThan}([Parameters], 'power', 5)";
+            var issueFilter = $"[OwnerShortName] = 'COM' And {Call(ParameterValueFilterOperatorHandler.ParameterValueLessThan, "'mass'", "3")} And {Call(ParameterValueFilterOperatorHandler.ParameterValueLessThan, "'power'", "5")}";
 
             Assert.That(Fit(issueFilter, this.lightComRow), Is.True);
             Assert.That(Fit(issueFilter, this.heavyComRow), Is.False);
             Assert.That(Fit(issueFilter, this.lightPwrRow), Is.False);
             Assert.That(Fit(issueFilter, this.unpublishedComRow), Is.False);
 
-            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueLessThan}([Parameters], 'mass', '3')", this.lightComRow), Is.True);
-            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueLessThan}([Parameters], 'mass', 'abc')", this.lightComRow), Is.False);
-            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueLessThan}([Parameters], 'length', 100)", this.lightComRow), Is.False);
-            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueLessOrEqual}([Parameters], 'mass', 2.5)", this.lightComRow), Is.True);
-            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueEqual}([Parameters], 'power', 4)", this.lightComRow), Is.True);
-            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueGreaterOrEqual}([Parameters], 'mass', 10)", this.heavyComRow), Is.True);
-            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueGreaterThan}([Parameters], 'mass', 10)", this.heavyComRow), Is.False);
-            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueGreaterThan}([Parameters], 'mass', 0)", new ParameterTestRowViewModel(new ElementDefinition(), this.session.Object)), Is.False);
-            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueLessThan}([Parameters], 'mass', #2026-01-01#)", this.lightComRow), Is.False);
-            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueLessThan}([Parameters], 'mass', '2,6')", this.lightComRow), Is.False);
+            Assert.That(Fit(Call(ParameterValueFilterOperatorHandler.ParameterValueLessThan, "'mass'", "'3'"), this.lightComRow), Is.True);
+            Assert.That(Fit(Call(ParameterValueFilterOperatorHandler.ParameterValueLessThan, "'mass'", "'abc'"), this.lightComRow), Is.False);
+            Assert.That(Fit(Call(ParameterValueFilterOperatorHandler.ParameterValueLessThan, "'length'", "100"), this.lightComRow), Is.False);
+            Assert.That(Fit(Call(ParameterValueFilterOperatorHandler.ParameterValueLessOrEqual, "'mass'", "2.5"), this.lightComRow), Is.True);
+            Assert.That(Fit(Call(ParameterValueFilterOperatorHandler.ParameterValueEqual, "'power'", "4"), this.lightComRow), Is.True);
+            Assert.That(Fit(Call(ParameterValueFilterOperatorHandler.ParameterValueGreaterOrEqual, "'mass'", "10"), this.heavyComRow), Is.True);
+            Assert.That(Fit(Call(ParameterValueFilterOperatorHandler.ParameterValueGreaterThan, "'mass'", "10"), this.heavyComRow), Is.False);
+            Assert.That(Fit(Call(ParameterValueFilterOperatorHandler.ParameterValueGreaterThan, "'mass'", "0"), new ParameterTestRowViewModel(new ElementDefinition(), this.session.Object)), Is.False);
+            Assert.That(Fit(Call(ParameterValueFilterOperatorHandler.ParameterValueLessThan, "'mass'", "#2026-01-01#"), this.lightComRow), Is.False);
+            Assert.That(Fit(Call(ParameterValueFilterOperatorHandler.ParameterValueLessThan, "'mass'", "'2,6'"), this.lightComRow), Is.False);
+            Assert.That(Fit(Call("unknown comparison", "'mass'", "3"), this.lightComRow), Is.False);
         }
 
         [Test]
@@ -151,16 +146,21 @@ namespace CDP4Composition.Tests.FilterOperators
             var row = new ParameterTestRowViewModel(elementDefinition, this.session.Object);
 
             // every option and state has to match; unpublished values are ignored
-            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueLessThan}([Parameters], 'mass', 3)", row), Is.False);
-            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueLessThan}([Parameters], 'mass', 11)", row), Is.True);
-            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueGreaterThan}([Parameters], 'mass', 1)", row), Is.True);
+            Assert.That(Fit(Call(ParameterValueFilterOperatorHandler.ParameterValueLessThan, "'mass'", "3"), row), Is.False);
+            Assert.That(Fit(Call(ParameterValueFilterOperatorHandler.ParameterValueLessThan, "'mass'", "11"), row), Is.True);
+            Assert.That(Fit(Call(ParameterValueFilterOperatorHandler.ParameterValueGreaterThan, "'mass'", "1"), row), Is.True);
 
             // values are only compared within their scale
-            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueLessThan}([Parameters], 'power', 5000)", row), Is.False);
-            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueLessThan}([Parameters], 'power [g]', 5000)", row), Is.True);
+            Assert.That(Fit(Call(ParameterValueFilterOperatorHandler.ParameterValueLessThan, "'power'", "5000"), row), Is.False);
+            Assert.That(Fit(Call(ParameterValueFilterOperatorHandler.ParameterValueLessThan, "'power [g]'", "5000"), row), Is.True);
 
             // only quantities are compared
-            Assert.That(Fit($"{ParameterValueFilterOperatorHandler.ParameterValueEqual}([Parameters], 'on', 1)", row), Is.False);
+            Assert.That(Fit(Call(ParameterValueFilterOperatorHandler.ParameterValueEqual, "'on'", "1"), row), Is.False);
+        }
+
+        private static string Call(string comparison, string parameterName, string threshold)
+        {
+            return $"{ParameterValueFilterOperatorHandler.ParameterValueFunction}([Parameters], {parameterName}, '{comparison}', {threshold})";
         }
 
         private static bool Fit(string filter, ParameterTestRowViewModel row)
