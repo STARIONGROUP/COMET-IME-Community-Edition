@@ -408,6 +408,50 @@ namespace ProductTree.Tests.ProductTreeRows
             Assert.IsTrue(vm.ContainedRows.Select(x => x.Thing).Contains(newUsage));
         }
 
+        [TestCaseSource(typeof(MessageBusContainerCases), "GetCases")]
+        public void VerifyThatMovingAUsageOutOnlyRemovesThatUsageRow(IViewModelBase<Thing> container, string scenario)
+        {
+            foreach (var usageEventFirst in new[] { false, true })
+            {
+                var subsystem1 = new ElementDefinition(Guid.NewGuid(), this.cache, this.uri) { Owner = this.domain, Name = "Subsystem1", ShortName = "Subsystem1" };
+                var subsystem2 = new ElementDefinition(Guid.NewGuid(), this.cache, this.uri) { Owner = this.domain, Name = "Subsystem2", ShortName = "Subsystem2" };
+                var componentDefinition = new ElementDefinition(Guid.NewGuid(), this.cache, this.uri) { Owner = this.domain, Name = "component", ShortName = "component" };
+                var component1 = new ElementUsage(Guid.NewGuid(), this.cache, this.uri) { ElementDefinition = componentDefinition, Owner = this.domain, Name = "component1", ShortName = "component1" };
+                var component2 = new ElementUsage(Guid.NewGuid(), this.cache, this.uri) { ElementDefinition = componentDefinition, Owner = this.domain, Name = "component2", ShortName = "component2" };
+                subsystem1.ContainedElement.Add(component1);
+                subsystem1.ContainedElement.Add(component2);
+
+                var subsystem1Usage = new ElementUsage(Guid.NewGuid(), this.cache, this.uri) { ElementDefinition = subsystem1, Owner = this.domain, Name = "Subsystem1", ShortName = "Subsystem1" };
+                this.elementDef.ContainedElement.Add(subsystem1Usage);
+
+                var row = new ElementUsageRowViewModel(subsystem1Usage, this.option, this.session.Object, container);
+                Assert.That(row.ContainedRows.Select(x => x.Thing), Is.EquivalentTo(new Thing[] { component1, component2 }), scenario);
+
+                // the cache after the move of component1 into subsystem2
+                subsystem1.ContainedElement.Remove(component1);
+                subsystem2.ContainedElement.Add(component1);
+                var revisionProperty = typeof(Thing).GetProperty("RevisionNumber");
+                revisionProperty.SetValue(component1, 5);
+                revisionProperty.SetValue(subsystem1, 5);
+                revisionProperty.SetValue(subsystem2, 5);
+
+                if (usageEventFirst)
+                {
+                    this.messageBus.SendObjectChangeEvent(component1, EventKind.Updated);
+                }
+
+                this.messageBus.SendObjectChangeEvent(subsystem1, EventKind.Updated);
+                this.messageBus.SendObjectChangeEvent(subsystem2, EventKind.Updated);
+
+                if (!usageEventFirst)
+                {
+                    this.messageBus.SendObjectChangeEvent(component1, EventKind.Updated);
+                }
+
+                Assert.That(row.ContainedRows.Select(x => x.Thing), Is.EquivalentTo(new Thing[] { component2 }), $"{scenario}, usage event first: {usageEventFirst}");
+            }
+        }
+
         [Test]
         public void VerifyThatDragOverWorks()
         {
