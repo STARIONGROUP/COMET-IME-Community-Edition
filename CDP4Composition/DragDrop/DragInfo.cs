@@ -6,9 +6,12 @@
 
 namespace CDP4Composition.DragDrop
 {
+    using System.Collections;
     using System.Windows;
     using System.Windows.Controls;
     using System.Windows.Input;
+
+    using DevExpress.Xpf.Grid;
 
     /// <summary>
     /// The purpose of the <see cref="DragInfo"/> class is to carry information about a drag operation
@@ -55,8 +58,38 @@ namespace CDP4Composition.DragDrop
                 {
                     this.IsMultiSelect = false;
                     this.Payload = SelectionHelper.GetSelectedItem(control);
-                }                
+                }
             }
+
+            // DevExpress grids may not have updated their selection yet when this mouse-down is handled, so the selection
+            // can still hold the previously selected row: drag the row under the mouse unless it is part of the selection
+            if (sender is DataControlBase dataControl
+                && GetRowUnderMouse(dataControl, e) is { } rowUnderMouse
+                && !Equals(this.Payload, rowUnderMouse)
+                && !(this.IsMultiSelect && ((IList)this.Payload).Contains(rowUnderMouse)))
+            {
+                this.IsMultiSelect = false;
+                this.Payload = rowUnderMouse;
+            }
+        }
+
+        /// <summary>
+        /// Gets the row of a <see cref="DataControlBase"/> that is under the mouse
+        /// </summary>
+        /// <param name="dataControl">The <see cref="DataControlBase"/></param>
+        /// <param name="e">The mouse event</param>
+        /// <returns>The row under the mouse, or null when the mouse is not over a row</returns>
+        private static object GetRowUnderMouse(DataControlBase dataControl, MouseButtonEventArgs e)
+        {
+            IDataViewHitInfo hitInfo = dataControl switch
+            {
+                TreeListControl { View: { } treeListView } => treeListView.CalcHitInfo(e.GetPosition(treeListView)),
+                GridControl { View: TreeListView treeListView } => treeListView.CalcHitInfo(e.GetPosition(treeListView)),
+                GridControl { View: TableView tableView } => tableView.CalcHitInfo(e.GetPosition(tableView)),
+                _ => null
+            };
+
+            return hitInfo is { InRow: true } ? dataControl.GetRow(hitInfo.RowHandle) : null;
         }
 
         /// <summary>
