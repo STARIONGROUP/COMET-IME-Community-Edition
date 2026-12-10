@@ -47,54 +47,61 @@ namespace CDP4Composition.FilterOperators
     public class ParameterValueFilterOperatorHandler : CustomFilterOperatorHandler
     {
         /// <summary>
-        /// The name of the "published value is less than" filter operator
+        /// The name of the custom function, taking the parameters of a row, a parameter name, a comparison and a number
         /// </summary>
-        public const string ParameterValueLessThan = "ParameterValueLessThan";
+        public const string ParameterValueFunction = "ParameterValue";
 
         /// <summary>
-        /// The name of the "published value is less than or equal to" filter operator
+        /// The caption of the operator
         /// </summary>
-        public const string ParameterValueLessOrEqual = "ParameterValueLessOrEqual";
+        public const string ParameterOperatorCaption = "Parameter";
 
         /// <summary>
-        /// The name of the "published value equals" filter operator
+        /// The "published value is less than" comparison
         /// </summary>
-        public const string ParameterValueEqual = "ParameterValueEqual";
+        public const string ParameterValueLessThan = "Published value <";
 
         /// <summary>
-        /// The name of the "published value is greater than or equal to" filter operator
+        /// The "published value is less than or equal to" comparison
         /// </summary>
-        public const string ParameterValueGreaterOrEqual = "ParameterValueGreaterOrEqual";
+        public const string ParameterValueLessOrEqual = "Published value <=";
 
         /// <summary>
-        /// The name of the "published value is greater than" filter operator
+        /// The "published value equals" comparison
         /// </summary>
-        public const string ParameterValueGreaterThan = "ParameterValueGreaterThan";
+        public const string ParameterValueEqual = "Published value =";
 
         /// <summary>
-        /// The supported operators: function name, caption and the comparison of a published value with the threshold
+        /// The "published value is greater than or equal to" comparison
         /// </summary>
-        private static readonly (string Name, string Caption, Func<double, double, bool> Compare)[] Operators =
+        public const string ParameterValueGreaterOrEqual = "Published value >=";
+
+        /// <summary>
+        /// The "published value is greater than" comparison
+        /// </summary>
+        public const string ParameterValueGreaterThan = "Published value >";
+
+        /// <summary>
+        /// The supported comparisons of a published value with the threshold, by name
+        /// </summary>
+        private static readonly (string Name, Func<double, double, bool> Compare)[] Comparisons =
         [
-            (ParameterValueLessThan, "Published value <", (value, threshold) => value < threshold),
-            (ParameterValueLessOrEqual, "Published value <=", (value, threshold) => value <= threshold),
-            (ParameterValueEqual, "Published value =", (value, threshold) => value.Equals(threshold)),
-            (ParameterValueGreaterOrEqual, "Published value >=", (value, threshold) => value >= threshold),
-            (ParameterValueGreaterThan, "Published value >", (value, threshold) => value > threshold)
+            (ParameterValueLessThan, (value, threshold) => value < threshold),
+            (ParameterValueLessOrEqual, (value, threshold) => value <= threshold),
+            (ParameterValueEqual, (value, threshold) => value.Equals(threshold)),
+            (ParameterValueGreaterOrEqual, (value, threshold) => value >= threshold),
+            (ParameterValueGreaterThan, (value, threshold) => value > threshold)
         ];
 
         /// <summary>
-        /// Registers the custom functions used by this handler
+        /// Registers the custom function used by this handler
         /// </summary>
         static ParameterValueFilterOperatorHandler()
         {
-            foreach (var (name, _, compare) in Operators)
-            {
-                CriteriaOperator.RegisterCustomFunction(CustomFunctionFactory.Create(
-                    name,
-                    (IEnumerable<ParameterBase> parameters, string parameterName, object threshold) =>
-                        HasPublishedValue(parameters, parameterName, threshold, compare)));
-            }
+            CriteriaOperator.RegisterCustomFunction(CustomFunctionFactory.Create(
+                ParameterValueFunction,
+                (IEnumerable<ParameterBase> parameters, string parameterName, string comparison, object threshold) =>
+                    HasPublishedValue(parameters, parameterName, comparison, threshold)));
         }
 
         /// <summary>
@@ -108,23 +115,27 @@ namespace CDP4Composition.FilterOperators
         }
 
         /// <summary>
-        /// Replaces the operators with the parameter value comparisons, each taking a parameter name (see <see cref="GetParameterName"/>) and a number
+        /// Replaces the operators with a single "Parameter" operator taking a parameter name (see <see cref="GetParameterName"/>), a comparison and a number
         /// </summary>
         /// <param name="filterEditorQueryOperatorsEventArgs">The <see cref="FilterEditorQueryOperatorsEventArgs"/>.</param>
         public override void SetOperators(FilterEditorQueryOperatorsEventArgs filterEditorQueryOperatorsEventArgs)
         {
             var parameterNames = this.GetValues().ToList();
+            var comparisons = Comparisons.Select(x => (object)x.Name).ToList();
 
             filterEditorQueryOperatorsEventArgs.Operators.Clear();
 
-            foreach (var (name, caption, _) in Operators)
-            {
-                filterEditorQueryOperatorsEventArgs.Operators.Add(
-                    new FilterEditorOperatorItem(name, [new ComboBoxEditSettings { ItemsSource = parameterNames }, new SpinEditSettings()])
-                    {
-                        Caption = caption
-                    });
-            }
+            filterEditorQueryOperatorsEventArgs.Operators.Add(
+                new FilterEditorOperatorItem(
+                    ParameterValueFunction,
+                    [
+                        new ComboBoxEditSettings { ItemsSource = parameterNames },
+                        new ComboBoxEditSettings { ItemsSource = comparisons },
+                        new SpinEditSettings()
+                    ])
+                {
+                    Caption = ParameterOperatorCaption
+                });
         }
 
         /// <summary>
@@ -158,12 +169,14 @@ namespace CDP4Composition.FilterOperators
         /// </summary>
         /// <param name="parameters">The parameters of the row; <c>null</c> for rows that have none.</param>
         /// <param name="parameterName">The name of the parameter, see <see cref="GetParameterName"/>.</param>
+        /// <param name="comparison">The name of the comparison of a published value with the threshold.</param>
         /// <param name="threshold">The number to compare with, as a number or an invariant culture string.</param>
-        /// <param name="compare">The comparison of a published value with the threshold.</param>
         /// <returns><c>true</c> when the published value of every option and state matches; otherwise <c>false</c>.</returns>
-        private static bool HasPublishedValue(IEnumerable<ParameterBase> parameters, string parameterName, object threshold, Func<double, double, bool> compare)
+        private static bool HasPublishedValue(IEnumerable<ParameterBase> parameters, string parameterName, string comparison, object threshold)
         {
-            if (parameters == null || !TryParseNumber(threshold, out var thresholdValue))
+            var compare = Comparisons.FirstOrDefault(x => x.Name == comparison).Compare;
+
+            if (parameters == null || compare == null || !TryParseNumber(threshold, out var thresholdValue))
             {
                 return false;
             }
