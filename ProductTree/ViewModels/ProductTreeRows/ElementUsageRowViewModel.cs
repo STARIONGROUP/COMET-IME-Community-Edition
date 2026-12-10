@@ -668,7 +668,12 @@ namespace CDP4ProductTree.ViewModels
                 this.ContainedRows.RemoveAndDispose(row);
             }
 
-            this.elementUsageListenerCache.Remove(elementUsage);
+            // dispose the listener as well: left alive, the next update of a usage moved to another definition would add its row back here
+            if (this.elementUsageListenerCache.TryGetValue(elementUsage, out var listener))
+            {
+                listener.Dispose();
+                this.elementUsageListenerCache.Remove(elementUsage);
+            }
         }
 
         /// <summary>
