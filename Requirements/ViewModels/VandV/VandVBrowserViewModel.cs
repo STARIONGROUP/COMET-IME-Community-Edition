@@ -401,65 +401,7 @@ namespace CDP4Requirements.ViewModels
                 return;
             }
 
-            if (!this.EnsureReferenceData("Create V&V Item"))
-            {
-                return;
-            }
-
-            var dialogViewModel = new VandVItemDialogViewModel(row.Thing, this.Session);
-            var result = this.DialogNavigationService.NavigateModal(dialogViewModel);
-
-            if (result == null || result.Result != true)
-            {
-                return;
-            }
-
-            Requirement created;
-
-            try
-            {
-                created = await this.itemCreator.CreateAsync(
-                    this.Session,
-                    row.Thing,
-                    dialogViewModel.ShortName,
-                    dialogViewModel.Name,
-                    dialogViewModel.Owner,
-                    dialogViewModel.BuildAttributes(),
-                    dialogViewModel.LinkType);
-            }
-            catch (Exception ex)
-            {
-                DXMessageBox.Show("The V&V item could not be created:\n\n" + ex.Message, "Create V&V Item", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
-            }
-            
-            await this.SaveDetailsAsync(dialogViewModel, created, "Create V&V Item");
-        }
-
-        /// <summary>
-        /// Writes the coverage and the procedure of an already committed V&amp;V item, reporting a failure as the partial
-        /// save it is.
-        /// </summary>
-        /// <param name="dialogViewModel">The dialog holding the entered coverage and procedure.</param>
-        /// <param name="vandVItem">The V&amp;V item, already written to the server.</param>
-        /// <param name="caption">The caption of the action being performed, used on the message box.</param>
-        /// <returns>A <see cref="Task"/>.</returns>
-        private async Task SaveDetailsAsync(VandVItemDialogViewModel dialogViewModel, Requirement vandVItem, string caption)
-        {
-            try
-            {
-                await this.SaveCoverageAsync(dialogViewModel, vandVItem);
-                await this.procedureWriter.WriteAsync(this.Session, this.Thing, vandVItem, dialogViewModel.ProcedureSteps.ToList());
-                await this.activityWriter.SetPerformedByAsync(this.Session, this.Thing, vandVItem, dialogViewModel.SelectedActivity);
-            }
-            catch (Exception ex)
-            {
-                DXMessageBox.Show(
-                    $"The V&V item '{vandVItem.ShortName}' was saved, but its coverage and procedure were not:\n\n{ex.Message}\n\nOpen the item and save it again to complete it.",
-                    caption,
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-            }
+            await VandVPanelHelper.CreateItemAsync(this.Session, this.Thing, row.Thing, this.DialogNavigationService);
         }
 
         /// <summary>
@@ -660,37 +602,7 @@ namespace CDP4Requirements.ViewModels
                 return;
             }
 
-            await this.SaveDetailsAsync(dialogViewModel, vandVItem, "Edit V&V Item");
-        }
-
-        /// <summary>
-        /// Writes the coverage selected on the dialog's Coverage tab. The dialog's selection is authoritative: an
-        /// empty selection on an item that has coverage links deletes them. Only a create with nothing selected is
-        /// skipped, so an item created without coverage costs no extra round-trip.
-        /// </summary>
-        /// <param name="dialogViewModel">The dialog holding the selection.</param>
-        /// <param name="vandVItem">The V&amp;V item the coverage belongs to.</param>
-        /// <returns>A <see cref="Task"/>.</returns>
-        private async Task SaveCoverageAsync(VandVItemDialogViewModel dialogViewModel, Requirement vandVItem)
-        {
-            var hasSelection = dialogViewModel.SelectedParameter != null
-                               || dialogViewModel.SelectedElementDefinition != null
-                               || dialogViewModel.SelectedOptions.Any()
-                               || dialogViewModel.SelectedStates.Any();
-
-            if (!hasSelection && !VandVCoverageWriter.QueryCoverageRelationships(this.Thing, vandVItem).Any())
-            {
-                return;
-            }
-
-            await this.coverageWriter.SetCoverageAsync(
-                this.Session,
-                this.Thing,
-                vandVItem,
-                dialogViewModel.SelectedParameter,
-                dialogViewModel.SelectedElementDefinition,
-                dialogViewModel.SelectedOptions.ToList(),
-                dialogViewModel.SelectedStates.ToList());
+            await VandVPanelHelper.SaveDetailsAsync(this.Session, this.Thing, dialogViewModel, vandVItem, "Edit V&V Item");
         }
 
         /// <summary>
