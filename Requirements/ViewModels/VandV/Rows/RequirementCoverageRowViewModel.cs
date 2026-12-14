@@ -33,6 +33,7 @@ namespace CDP4Requirements.ViewModels.Rows
 
     using CDP4Common.CommonData;
     using CDP4Common.EngineeringModelData;
+    using CDP4Common.SiteDirectoryData;
 
     using CDP4Composition.Mvvm;
 
@@ -62,6 +63,26 @@ namespace CDP4Requirements.ViewModels.Rows
         private string coverage;
 
         /// <summary>
+        /// Backing field for <see cref="Definition"/>
+        /// </summary>
+        private string definition;
+
+        /// <summary>
+        /// Backing field for <see cref="Categories"/>
+        /// </summary>
+        private string categories;
+
+        /// <summary>
+        /// Backing field for <see cref="CategoryList"/>
+        /// </summary>
+        private List<Category> categoryList;
+
+        /// <summary>
+        /// Backing field for <see cref="Owner"/>
+        /// </summary>
+        private string owner;
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="RequirementCoverageRowViewModel"/> class.
         /// </summary>
         /// <param name="requirement">The system <see cref="Requirement"/>.</param>
@@ -89,6 +110,44 @@ namespace CDP4Requirements.ViewModels.Rows
         {
             get => this.shortName;
             private set => this.RaiseAndSetIfChanged(ref this.shortName, value);
+        }
+
+        /// <summary>
+        /// Gets the requirement text, the content of its first <see cref="CDP4Common.CommonData.Definition"/>.
+        /// </summary>
+        public string Definition
+        {
+            get => this.definition;
+            private set => this.RaiseAndSetIfChanged(ref this.definition, value);
+        }
+
+        /// <summary>
+        /// Gets the names of the categories the requirement is categorized by, so the register can be searched on them.
+        /// </summary>
+        public string Categories
+        {
+            get => this.categories;
+            private set => this.RaiseAndSetIfChanged(ref this.categories, value);
+        }
+
+        /// <summary>
+        /// Gets the categories the requirement is categorized by, read by the "Member of Category" filter operator so
+        /// a filter on a super-category matches too.
+        /// </summary>
+        public List<Category> CategoryList
+        {
+            get => this.categoryList;
+            private set => this.RaiseAndSetIfChanged(ref this.categoryList, value);
+        }
+
+        /// <summary>
+        /// Gets the short-name of the domain of expertise that owns the requirement, so an owner can filter the
+        /// register down to the requirements they are responsible for.
+        /// </summary>
+        public string Owner
+        {
+            get => this.owner;
+            private set => this.RaiseAndSetIfChanged(ref this.owner, value);
         }
 
         /// <summary>
@@ -171,6 +230,10 @@ namespace CDP4Requirements.ViewModels.Rows
         {
             this.Name = this.Thing.Name;
             this.ShortName = this.Thing.ShortName;
+            this.Definition = this.Thing.Definition.FirstOrDefault()?.Content;
+            this.Categories = string.Join(", ", this.Thing.Category.Select(category => category.Name));
+            this.CategoryList = new List<Category>(this.Thing.Category.OrderBy(category => category.Name));
+            this.Owner = this.Thing.Owner?.ShortName;
             this.RefreshCoverage();
         }
     }
