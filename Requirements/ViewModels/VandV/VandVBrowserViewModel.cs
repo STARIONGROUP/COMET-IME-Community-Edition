@@ -1005,9 +1005,15 @@ namespace CDP4Requirements.ViewModels
         }
 
         /// <summary>
-        /// Rebuilds every requirement row's V&amp;V item children from an already built coverage model.
+        /// Synchronises every requirement row's V&amp;V item children with an already built coverage model.
         /// </summary>
         /// <param name="model">The coverage model to project.</param>
+        /// <remarks>
+        /// Only the rows whose item or step children actually differ are rebuilt. Creating one V&amp;V item lands three
+        /// writes, each echoing its own change event, and tearing down and recreating every item row of the register
+        /// three times over costs far more than the one row that changed: each new row resolves its performing
+        /// activity, its annotations and its analysis check, and the tree re-renders every row it is handed.
+        /// </remarks>
         private void RefreshCoverage(VandVCoverageModel model)
         {
             var expansion = VandVPanelHelper.CaptureExpansion(this.SpecificationRows);
@@ -1017,36 +1023,15 @@ namespace CDP4Requirements.ViewModels
                 ? VandVProcedureWriter.QueryStepsMap(this.Thing)
                 : null;
 
-            if (this.SelectedThing is VandVItemRowViewModel || this.SelectedThing is VandVStepRowViewModel)
-            {
-                this.SelectedThing = null;
-            }
-
             foreach (var row in this.requirementRows)
             {
-                foreach (var discarded in row.ContainedRows.OfType<VandVItemRowViewModel>())
+                var items = itemsByRequirement.TryGetValue(row.Thing.Iid, out var covering)
+                    ? covering.Where(item => this.MatchesSelectedStage(item, model.ActivityByItem)).ToList()
+                    : new List<Requirement>();
+
+                if (!IsItemTreeUpToDate(row, items, stepsByOwner))
                 {
-                    discarded.ParameterDropped -= this.OnParameterDropped;
-                }
-
-                row.ContainedRows.ClearAndDispose();
-
-                if (itemsByRequirement.TryGetValue(row.Thing.Iid, out var items))
-                {
-                    foreach (var item in items.Where(x => this.MatchesSelectedStage(x, model.ActivityByItem)))
-                    {
-                        var itemRow = new VandVItemRowViewModel(item, this.Session, row);
-                        itemRow.ParameterDropped += this.OnParameterDropped;
-                        row.ContainedRows.Add(itemRow);
-
-                        if (stepsByOwner != null && stepsByOwner.TryGetValue(item.Iid, out var steps))
-                        {
-                            foreach (var step in steps)
-                            {
-                                itemRow.ContainedRows.Add(new VandVStepRowViewModel(step, this.Session, itemRow));
-                            }
-                        }
-                    }
+                    this.RebuildItemRows(row, items, stepsByOwner);
                 }
 
                 row.RefreshCoverage(model.ActivityByItem);
@@ -1055,6 +1040,82 @@ namespace CDP4Requirements.ViewModels
             this.RefreshContainerRollUps();
 
             VandVPanelHelper.RestoreExpansion(this.SpecificationRows, expansion);
+        }
+
+        /// <summary>
+        /// Asserts whether a requirement row already shows exactly the supplied V&amp;V items, with exactly the step
+        /// children the current view asks for.
+        /// </summary>
+        /// <param name="row">The requirement row.</param>
+        /// <param name="items">The V&amp;V items the row should show.</param>
+        /// <param name="stepsByOwner">The item-to-steps map, or null when the procedure columns are hidden.</param>
+        /// <returns>true when the row needs no rebuilding.</returns>
+        private static bool IsItemTreeUpToDate(RequirementCoverageRowViewModel row, IReadOnlyList<Requirement> items, IReadOnlyDictionary<Guid, IReadOnlyList<Requirement>> stepsByOwner)
+        {
+            var itemRows = row.ContainedRows.OfType<VandVItemRowViewModel>().ToList();
+
+            return itemRows.Count == row.ContainedRows.Count
+                   && itemRows.Count == items.Count
+                   && itemRows.Zip(items, (itemRow, item) => itemRow.Thing == item && HasSameSteps(itemRow, stepsByOwner)).All(isSame => isSame);
+        }
+
+        /// <summary>
+        /// Asserts whether a V&amp;V item row already shows exactly the steps the current view asks for.
+        /// </summary>
+        /// <param name="itemRow">The V&amp;V item row.</param>
+        /// <param name="stepsByOwner">The item-to-steps map, or null when the procedure columns are hidden.</param>
+        /// <returns>true when the item row's step children are up to date.</returns>
+        private static bool HasSameSteps(VandVItemRowViewModel itemRow, IReadOnlyDictionary<Guid, IReadOnlyList<Requirement>> stepsByOwner)
+        {
+            if (stepsByOwner == null)
+            {
+                return itemRow.ContainedRows.Count == 0;
+            }
+
+            var steps = stepsByOwner.TryGetValue(itemRow.Thing.Iid, out var found) ? found : new List<Requirement>();
+            var stepRows = itemRow.ContainedRows.OfType<VandVStepRowViewModel>().ToList();
+
+            return stepRows.Count == itemRow.ContainedRows.Count
+                   && stepRows.Count == steps.Count
+                   && stepRows.Zip(steps, (stepRow, step) => stepRow.Thing == step).All(isSame => isSame);
+        }
+
+        /// <summary>
+        /// Replaces a requirement row's V&amp;V item children, and their procedure steps, with rows for the supplied items.
+        /// </summary>
+        /// <param name="row">The requirement row to rebuild.</param>
+        /// <param name="items">The V&amp;V items to show under it.</param>
+        /// <param name="stepsByOwner">The item-to-steps map, or null when the procedure columns are hidden.</param>
+        private void RebuildItemRows(RequirementCoverageRowViewModel row, IReadOnlyList<Requirement> items, IReadOnlyDictionary<Guid, IReadOnlyList<Requirement>> stepsByOwner)
+        {
+            var selectedStepParent = (this.SelectedThing as VandVStepRowViewModel)?.ContainerViewModel as IRowViewModelBase<Thing>;
+
+            if (row.ContainedRows.Contains(this.SelectedThing) || (selectedStepParent != null && row.ContainedRows.Contains(selectedStepParent)))
+            {
+                this.SelectedThing = null;
+            }
+
+            foreach (var discarded in row.ContainedRows.OfType<VandVItemRowViewModel>())
+            {
+                discarded.ParameterDropped -= this.OnParameterDropped;
+            }
+
+            row.ContainedRows.ClearAndDispose();
+
+            foreach (var item in items)
+            {
+                var itemRow = new VandVItemRowViewModel(item, this.Session, row);
+                itemRow.ParameterDropped += this.OnParameterDropped;
+                row.ContainedRows.Add(itemRow);
+
+                if (stepsByOwner != null && stepsByOwner.TryGetValue(item.Iid, out var steps))
+                {
+                    foreach (var step in steps)
+                    {
+                        itemRow.ContainedRows.Add(new VandVStepRowViewModel(step, this.Session, itemRow));
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -1173,6 +1234,7 @@ namespace CDP4Requirements.ViewModels
 
             if (VandVCoverageQuery.IsVnVItem(requirement) || VandVProcedureWriter.IsStep(requirement))
             {
+                this.RefreshItemRows(requirement);
                 this.RefreshCoverage();
                 return;
             }
@@ -1190,6 +1252,29 @@ namespace CDP4Requirements.ViewModels
             }
 
             this.Rebuild();
+        }
+
+        /// <summary>
+        /// Refreshes the projected attributes of the rows already showing a changed V&amp;V item or procedure step.
+        /// </summary>
+        /// <param name="requirement">The changed V&amp;V item or procedure step.</param>
+        /// <remarks>
+        /// A row that is already on screen refreshes in place, because <see cref="RefreshCoverage(VandVCoverageModel)"/>
+        /// only rebuilds the rows whose children changed and so no longer re-reads an unmoved item's attributes.
+        /// </remarks>
+        private void RefreshItemRows(Requirement requirement)
+        {
+            foreach (var itemRow in this.requirementRows.SelectMany(row => row.ContainedRows.OfType<VandVItemRowViewModel>()))
+            {
+                if (itemRow.Thing == requirement)
+                {
+                    itemRow.RefreshAttributes();
+                }
+                else if (itemRow.ContainedRows.OfType<VandVStepRowViewModel>().Any(stepRow => stepRow.Thing == requirement))
+                {
+                    itemRow.RefreshProcedure();
+                }
+            }
         }
 
         /// <summary>

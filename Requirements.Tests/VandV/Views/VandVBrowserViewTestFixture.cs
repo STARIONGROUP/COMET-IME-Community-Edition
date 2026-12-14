@@ -34,6 +34,7 @@ namespace CDP4Requirements.Tests.Views
     using CDP4Requirements.Views;
 
     using DevExpress.Xpf.Bars;
+    using DevExpress.Xpf.Grid;
 
     using NUnit.Framework;
 
@@ -46,6 +47,8 @@ namespace CDP4Requirements.Tests.Views
     [Apartment(ApartmentState.STA)]
     public class VandVBrowserViewTestFixture
     {
+        private static readonly string[] RequirementColumns = ["Definition", "Categories", "CategoryList", "Owner"];
+
         [Test]
         public void VerifyThatTheViewLoadsAndMeasures()
         {
@@ -58,6 +61,22 @@ namespace CDP4Requirements.Tests.Views
                 view.Measure(new Size(800, 600));
                 view.Arrange(new Rect(0, 0, 800, 600));
             });
+        }
+
+        [Test]
+        public void VerifyThatTheRequirementColumnsAreAvailable()
+        {
+            var view = new VandVBrowser(true);
+
+            view.Measure(new Size(800, 600));
+            view.Arrange(new Rect(0, 0, 800, 600));
+
+            var trees = new List<TreeListControl>();
+            FindDescendants(view, trees);
+
+            var fieldNames = trees.Single().Columns.Select(column => column.FieldName).ToList();
+
+            Assert.That(fieldNames, Is.SupersetOf(RequirementColumns), "the requirement columns the VCD is searched and filtered on (gh1552)");
         }
 
         [Test]

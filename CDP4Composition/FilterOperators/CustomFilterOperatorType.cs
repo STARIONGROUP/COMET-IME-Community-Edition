@@ -30,6 +30,15 @@ namespace CDP4Composition.FilterOperators
     /// </summary>
     public enum CustomFilterOperatorType
     {
-        Category
+        /// <summary>
+        /// A column of <see cref="CDP4Common.SiteDirectoryData.Category"/>, filtered by category membership.
+        /// </summary>
+        Category,
+
+        /// <summary>
+        /// A text column whose filter values are collected from every row rather than from the rows the grid happens
+        /// to have realized.
+        /// </summary>
+        DistinctValues
     }
 }
