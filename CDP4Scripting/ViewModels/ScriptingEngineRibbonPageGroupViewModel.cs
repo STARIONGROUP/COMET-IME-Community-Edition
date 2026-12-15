@@ -232,6 +232,16 @@ namespace CDP4Scripting.ViewModels
         }
 
         /// <summary>
+        /// Gets the <see cref="PathScriptingFiles"/> key for a panel caption, which is the caption without the '*' that marks an unsaved script.
+        /// </summary>
+        /// <param name="caption">The <see cref="IPanelViewModel.Caption"/> of the script panel.</param>
+        /// <returns>The caption without its dirty marker.</returns>
+        private static string GetHeader(string caption)
+        {
+            return caption.TrimEnd('*');
+        }
+
+        /// <summary>
         /// Open a new panel with the selected script file.
         /// </summary>
         private void OpenScriptFile()
@@ -246,10 +256,19 @@ namespace CDP4Scripting.ViewModels
 
             foreach (var filePath in filePaths)
             {
-                // if the path is invalid got to the next one
-                // if the file is already open, it cannot be open a second time 
-                if (string.IsNullOrEmpty(filePath) || this.PathScriptingFiles.ContainsValue(filePath))
+                if (string.IsNullOrEmpty(filePath))
                 {
+                    continue;
+                }
+
+                // if the file is already open, it cannot be open a second time, its panel is brought to the front instead
+                var openScriptPanelViewModel = this.CollectionScriptPanelViewModels.FirstOrDefault(
+                    x => this.PathScriptingFiles.TryGetValue(GetHeader(x.Caption), out var openFilePath)
+                         && string.Equals(openFilePath, filePath, StringComparison.OrdinalIgnoreCase));
+
+                if (openScriptPanelViewModel != null)
+                {
+                    openScriptPanelViewModel.IsSelected = true;
                     continue;
                 }
 
@@ -279,7 +298,7 @@ namespace CDP4Scripting.ViewModels
 
                 scriptPanelViewModel.AvalonEditor.Text = File.ReadAllText(filePath);
                 scriptPanelViewModel.IsDirty = false;
-                this.PathScriptingFiles.Add(scriptPanelViewModel.Caption, filePath);
+                this.PathScriptingFiles[GetHeader(scriptPanelViewModel.Caption)] = filePath;
             }
         }
 
@@ -291,18 +310,7 @@ namespace CDP4Scripting.ViewModels
         private void SaveScript(IScriptPanelViewModel scriptPanelViewModel)
         {
             var contentScript = scriptPanelViewModel.AvalonEditor.Text;
-
-            string header;
-
-            // Check if the content of the Panel is dirty or not to not include the * in the name of the file saved 
-            if (scriptPanelViewModel.Caption.EndsWith("*"))
-            {
-                header = scriptPanelViewModel.Caption.Remove(scriptPanelViewModel.Caption.Length - 1);
-            }
-            else
-            {
-                header = scriptPanelViewModel.Caption;
-            }
+            var header = GetHeader(scriptPanelViewModel.Caption);
 
             string filePath;
 
@@ -392,7 +400,7 @@ namespace CDP4Scripting.ViewModels
         private void HandleClosedPanel(NavigationPanelEvent navigationPanelEvent)
         {
             var scriptPanelViewModel = (IScriptPanelViewModel)navigationPanelEvent.ViewModel;
-            var header = scriptPanelViewModel.Caption;
+            var header = GetHeader(scriptPanelViewModel.Caption);
 
             if (this.PathScriptingFiles.ContainsKey(header))
             {
