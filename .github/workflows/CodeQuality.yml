@@ -29,3 +29,13 @@ jobs:
 
       - name: Build
         run: msbuild.exe CDP4-CE.sln /p:platform="Any CPU" /p:configuration="Debug"
+
+      - name: Create SBOM
+        shell: pwsh
+        run: ./CreateSbom.ps1 -Version "0.0.0-ci.${{ github.run_number }}" -OutputFolder ./sbom
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom/*.cdx.json
