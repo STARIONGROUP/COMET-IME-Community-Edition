@@ -57,6 +57,11 @@ namespace CDP4SiteDirectory.ViewModels
         private bool isActive;
 
         /// <summary>
+        /// Backing field for <see cref="AreAllSelected"/>
+        /// </summary>
+        private bool areAllSelected;
+
+        /// <summary>
         /// Backing field for <see cref="OkCanExecute"/>
         /// </summary>
         private bool okCanExecute;
@@ -94,6 +99,7 @@ namespace CDP4SiteDirectory.ViewModels
             this.PossibleDomain = domainsOfExpertise.OrderBy(x => x.Name).ToList();
             this.Participants = new ReactiveList<BulkParticipantRowViewModel>();
             this.IsActive = true;
+            this.AreAllSelected = true;
 
             foreach (var person in persons.OrderBy(x => x.Name))
             {
@@ -104,6 +110,7 @@ namespace CDP4SiteDirectory.ViewModels
 
             this.Subscriptions.Add(this.WhenAnyValue(x => x.SelectedRole).Subscribe(this.ApplyRoleToRows));
             this.Subscriptions.Add(this.WhenAnyValue(x => x.IsActive).Subscribe(this.ApplyIsActiveToRows));
+            this.Subscriptions.Add(this.WhenAnyValue(x => x.AreAllSelected).Subscribe(this.ApplyIsSelectedToRows));
 
             this.InitializeReactiveCommands();
             this.UpdateOkCanExecute();
@@ -144,6 +151,16 @@ namespace CDP4SiteDirectory.ViewModels
         {
             get => this.isActive;
             set => this.RaiseAndSetIfChanged(ref this.isActive, value);
+        }
+
+        /// <summary>
+        /// Gets or sets a value that selects or deselects every <see cref="Person"/> at once. The selection of an
+        /// individual <see cref="Person"/> may still be overridden on its <see cref="BulkParticipantRowViewModel"/>.
+        /// </summary>
+        public bool AreAllSelected
+        {
+            get => this.areAllSelected;
+            set => this.RaiseAndSetIfChanged(ref this.areAllSelected, value);
         }
 
         /// <summary>
@@ -201,6 +218,21 @@ namespace CDP4SiteDirectory.ViewModels
             foreach (var row in this.Participants)
             {
                 row.IsActive = isActive;
+            }
+        }
+
+        /// <summary>
+        /// Applies the batch-wide <see cref="AreAllSelected"/> value to every row. Individual rows may
+        /// subsequently be overridden by the user.
+        /// </summary>
+        /// <param name="areAllSelected">
+        /// A value indicating whether a <see cref="Participant"/> shall be created for every <see cref="Person"/>.
+        /// </param>
+        private void ApplyIsSelectedToRows(bool areAllSelected)
+        {
+            foreach (var row in this.Participants)
+            {
+                row.IsSelected = areAllSelected;
             }
         }
 

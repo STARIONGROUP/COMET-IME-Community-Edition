@@ -102,6 +102,7 @@ namespace CDP4SiteDirectory.Tests.Dialogs
 
             Assert.That(viewModel.Participants.Count, Is.EqualTo(3));
             Assert.That(viewModel.Participants.All(x => x.IsSelected), Is.True);
+            Assert.That(viewModel.AreAllSelected, Is.True);
             Assert.That(viewModel.IsActive, Is.True);
 
             Assert.That(this.RowFor(viewModel, this.john).SelectedDomain, Is.EqualTo(this.thermal));
@@ -109,6 +110,23 @@ namespace CDP4SiteDirectory.Tests.Dialogs
             Assert.That(this.RowFor(viewModel, this.personWithoutDefaultDomain).SelectedDomain, Is.Null);
 
             Assert.That(this.RowFor(viewModel, this.john).PossibleDomain, Is.EquivalentTo(new[] { this.thermal, this.systems }));
+        }
+
+        [Test]
+        public void VerifyThatAreAllSelectedTogglesEveryRow()
+        {
+            var viewModel = this.CreateDialogViewModel();
+
+            Assert.That(viewModel.Participants.All(x => x.IsSelected), Is.True);
+
+            viewModel.AreAllSelected = false;
+
+            Assert.That(viewModel.Participants.All(x => !x.IsSelected), Is.True);
+            Assert.That(viewModel.OkCanExecute, Is.False);
+
+            viewModel.AreAllSelected = true;
+
+            Assert.That(viewModel.Participants.All(x => x.IsSelected), Is.True);
         }
 
         [Test]

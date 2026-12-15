@@ -29,6 +29,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <TextBlock Grid.Row="0" Grid.Column="0" Margin="0,0,10,5" VerticalAlignment="Center" Text="Default Participant Role:" />
@@ -40,11 +41,18 @@
                               EditValue="{Binding SelectedRole, UpdateSourceTrigger=PropertyChanged}"
                               ItemsSource="{Binding PossibleRole}" />
 
-            <TextBlock Grid.Row="1" Grid.Column="0" Margin="0,0,10,0" VerticalAlignment="Center" Text="Default Is Active:" />
+            <TextBlock Grid.Row="1" Grid.Column="0" Margin="0,0,10,5" VerticalAlignment="Center" Text="Default Is Active:" />
             <dxe:CheckEdit Grid.Row="1" Grid.Column="1"
+                           Margin="0,0,0,5"
                            Name="IsActiveCheckEdit"
                            HorizontalAlignment="Left"
                            IsChecked="{Binding IsActive, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Margin="0,0,10,0" VerticalAlignment="Center" Text="Add All Persons:" />
+            <dxe:CheckEdit Grid.Row="2" Grid.Column="1"
+                           Name="AreAllSelectedCheckEdit"
+                           HorizontalAlignment="Left"
+                           IsChecked="{Binding AreAllSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
         </Grid>
 
         <TextBlock Grid.Row="1" Margin="5,0,5,2" Text="Persons:" />
