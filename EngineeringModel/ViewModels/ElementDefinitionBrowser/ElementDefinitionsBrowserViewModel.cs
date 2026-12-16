@@ -51,8 +51,8 @@ namespace CDP4EngineeringModel.ViewModels
     using CDP4Composition.Navigation;
     using CDP4Composition.Navigation.Interfaces;
     using CDP4Composition.PluginSettingService;
-    using CDP4Composition.Services;
     using CDP4Composition.Utilities;
+    using CDP4Composition.ViewModels;
 
     using CDP4Dal;
     using CDP4Dal.Events;
@@ -62,8 +62,6 @@ namespace CDP4EngineeringModel.ViewModels
     using CDP4EngineeringModel.Services;
     using CDP4EngineeringModel.Utilities;
     using CDP4EngineeringModel.ViewModels.Dialogs;
-
-    using CommonServiceLocator;
 
     using NLog;
 
@@ -93,11 +91,6 @@ namespace CDP4EngineeringModel.ViewModels
         /// The <see cref="IChangeOwnershipBatchService"/> used to change the ownership of multiple <see cref="IOwnedThing"/>s in a batch operation
         /// </summary>
         private readonly IChangeOwnershipBatchService changeOwnershipBatchService;
-
-        /// <summary>
-        /// The <see cref="IMessageBoxService"/> used to show user messages.
-        /// </summary>
-        private readonly IMessageBoxService messageBoxService;
 
         /// <summary>
         /// The <see cref="IObfuscationService"/> used to determine if rows should be hidden based on obfuscation
@@ -189,7 +182,6 @@ namespace CDP4EngineeringModel.ViewModels
 
             this.parameterSubscriptionBatchService = parameterSubscriptionBatchService;
             this.changeOwnershipBatchService = changeOwnershipBatchService;
-            this.messageBoxService = ServiceLocator.Current.GetInstance<IMessageBoxService>();
 
             this.obfuscationService = new ObfuscationService();
             this.obfuscationService.Initialize(this.Thing, this.Session);
@@ -628,8 +620,8 @@ namespace CDP4EngineeringModel.ViewModels
             this.CopyParameterGroupCommand = ReactiveCommandCreator.Create(this.ExecuteCopyParameterGroup, this.WhenAnyValue(vm => vm.CanCopyParameterGroup));
             this.PasteParameterGroupCommand = ReactiveCommandCreator.Create(this.ExecutePasteParameterGroup, this.WhenAnyValue(vm => vm.CanPasteParameterGroup));
             this.CreateSubscriptionCommand = ReactiveCommandCreator.Create(this.ExecuteCreateSubscriptionCommand, this.WhenAnyValue(x => x.CanCreateSubscription));
-            this.BatchCreateSubscriptionCommand = ReactiveCommandCreator.Create(this.ExecuteBatchCreateSubscriptionCommand, this.WhenAnyValue(x => x.CanCreateBatchSubscriptions));
-            this.BatchDeleteSubscriptionCommand = ReactiveCommandCreator.Create(this.ExecuteBatchDeleteSubscriptionCommand, this.WhenAnyValue(x => x.CanDeleteBatchSubscriptions));
+            this.BatchCreateSubscriptionCommand = ReactiveCommandCreator.CreateAsyncTask(this.ExecuteBatchCreateSubscriptionCommand, this.WhenAnyValue(x => x.CanCreateBatchSubscriptions));
+            this.BatchDeleteSubscriptionCommand = ReactiveCommandCreator.CreateAsyncTask(this.ExecuteBatchDeleteSubscriptionCommand, this.WhenAnyValue(x => x.CanDeleteBatchSubscriptions));
             this.ChangeOwnershipCommand = ReactiveCommandCreator.Create(this.ExecuteChangeOwnershipCommand);
             this.SetAsTopElementDefinitionCommand = ReactiveCommandCreator.CreateAsyncTask(this.ExecuteSetAsTopElementDefinitionCommandAsync);
             this.UnsetAsTopElementDefinitionCommand = ReactiveCommandCreator.CreateAsyncTask(this.ExecuteUnsetAsTopElementDefinitionCommandAsync);
@@ -1435,108 +1427,236 @@ namespace CDP4EngineeringModel.ViewModels
         /// <returns>
         /// an awaitable <see cref="Task"/>
         /// </returns>
-        private async void ExecuteBatchCreateSubscriptionCommand()
+        private async Task ExecuteBatchCreateSubscriptionCommand()
         {
-            var currentDomainOfExpertise = this.Session.QuerySelectedDomainOfExpertise(this.Thing);
-            var model = (EngineeringModel)this.Thing.Container;
-            var allowedDomainOfExpertises = model.EngineeringModelSetup.ActiveDomain.Where(x => x != currentDomainOfExpertise);
-
-            var requiredRls = model.RequiredRdls;
-            var allowedCategories = requiredRls.SelectMany(rdl => rdl.DefinedCategory).Where(c => c.PermissibleClass.Contains(ClassKind.ElementDefinition));
-            var allowedParameterTypes = requiredRls.SelectMany(rdl => rdl.ParameterType);
-
-            var categoryDomainParameterTypeSelectorDialogViewModel = new CategoryDomainParameterTypeSelectorDialogViewModel(allowedParameterTypes, allowedCategories, allowedDomainOfExpertises);
-
-            categoryDomainParameterTypeSelectorDialogViewModel.DialogTitle = "Create Parameter Subscriptions";
-
-            var result = this.DialogNavigationService.NavigateModal(categoryDomainParameterTypeSelectorDialogViewModel) as CategoryDomainParameterTypeSelectorResult;
-
-            if (result == null || !result.Result.HasValue || !result.Result.Value)
-            {
-                return;
-            }
-
             try
             {
-                this.IsBusy = true;
+                var currentDomainOfExpertise = this.Session.QuerySelectedDomainOfExpertise(this.Thing);
+                var model = (EngineeringModel)this.Thing.Container;
+                var allowedDomainOfExpertises = model.EngineeringModelSetup.ActiveDomain.Where(x => x != currentDomainOfExpertise);
 
-                await this.parameterSubscriptionBatchService.Create(this.Session, this.Thing, result.IsUncategorizedIncluded, result.Categories, result.DomainOfExpertises, result.ParameterTypes);
+                var requiredRls = model.RequiredRdls;
+
+                var allowedCategories = requiredRls.SelectMany(rdl => rdl.DefinedCategory)
+                    .Where(c => c.PermissibleClass.Contains(ClassKind.ElementDefinition) || c.PermissibleClass.Contains(ClassKind.ElementUsage));
+
+                var allowedParameterTypes = requiredRls.SelectMany(rdl => rdl.ParameterType);
+
+                var categoryDomainParameterTypeSelectorDialogViewModel = new CategoryDomainParameterTypeSelectorDialogViewModel(allowedParameterTypes, allowedCategories, allowedDomainOfExpertises);
+
+                categoryDomainParameterTypeSelectorDialogViewModel.DialogTitle = "Create Parameter Subscriptions";
+                categoryDomainParameterTypeSelectorDialogViewModel.IsParameterOverrideOptionVisible = true;
+
+                var result = this.DialogNavigationService.NavigateModal(categoryDomainParameterTypeSelectorDialogViewModel) as CategoryDomainParameterTypeSelectorResult;
+
+                if (result == null || !result.Result.HasValue || !result.Result.Value)
+                {
+                    return;
+                }
+
+                this.IsBusy = true;
+                this.LoadingMessage = "Querying Parameters...";
+
+                var parameterOrOverridesToSubscribeTo = await Task.Run(() => this.QuerySelectedUnsubscribedParameterOrOverrides(result));
+
+                this.IsBusy = false;
+                this.LoadingMessage = string.Empty;
+
+                if (parameterOrOverridesToSubscribeTo.Count == 0)
+                {
+                    this.DialogNavigationService.NavigateModal(new OkDialogViewModel("Create Subscriptions", "No Parameters match the selection, or they are all subscribed to already"));
+                    return;
+                }
+
+                var confirmation = new GenericConfirmationDialogViewModel("Create Subscriptions", $"{parameterOrOverridesToSubscribeTo.Count} Parameter Subscriptions will be created. Are you sure?");
+
+                if (this.DialogNavigationService.NavigateModal(confirmation)?.Result != true)
+                {
+                    return;
+                }
+
+                this.IsBusy = true;
+                this.LoadingMessage = "Creating Parameter Subscriptions...";
+
+                await this.parameterSubscriptionBatchService.Create(this.Session, this.Thing, parameterOrOverridesToSubscribeTo);
             }
             catch (Exception exception)
             {
                 logger.Error(exception, "An error occured when creating ParameterSubscriptions in a batch operation");
+                this.Feedback = exception.Message;
             }
             finally
             {
                 this.IsBusy = false;
+                this.LoadingMessage = string.Empty;
             }
         }
 
         /// <summary>
-        /// Execute the <see cref="ExecuteBatchDeleteSubscriptionCommand"/>
+        /// Execute the <see cref="BatchDeleteSubscriptionCommand"/>
         /// </summary>
         /// <returns>
         /// an awaitable <see cref="Task"/>
         /// </returns>
-        private async void ExecuteBatchDeleteSubscriptionCommand()
+        private async Task ExecuteBatchDeleteSubscriptionCommand()
         {
-            var owner = this.Session.QuerySelectedDomainOfExpertise(this.Thing);
-
-            var filteredParameterTypes = this.Thing.Element.SelectMany(e => e.Parameter)
-                .Where(p => p.Owner != owner && p.ParameterSubscription.Any())
-                .Select(p => p.ParameterType).Distinct();
-
-            if (!filteredParameterTypes.Any())
-            {
-                this.messageBoxService.Show("No parameters have been subscribed to", "Delete Subscriptions", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            var subscribedElements = this.Thing.Element.Where(e => e.Parameter.Any(p => p.Owner != owner && p.ParameterSubscription.Any()));
-            var filteredCategories = subscribedElements.SelectMany(e => e.Category).Distinct();
-
-            var filteredDomainOfExpertises = this.Thing.Element.SelectMany(e => e.Parameter)
-                .Where(p => p.Owner != owner && p.ParameterSubscription.Any())
-                .Select(p => p.Owner).Distinct();
-
-            var categoryDomainParameterTypeSelectorDialogViewModel = new CategoryDomainParameterTypeSelectorDialogViewModel(filteredParameterTypes, filteredCategories, filteredDomainOfExpertises);
-
-            categoryDomainParameterTypeSelectorDialogViewModel.DialogTitle = "Remove Parameter Subscriptions";
-
-            var result = this.DialogNavigationService.NavigateModal(categoryDomainParameterTypeSelectorDialogViewModel) as CategoryDomainParameterTypeSelectorResult;
-
-            if (result == null || !result.Result.HasValue || !result.Result.Value)
-            {
-                return;
-            }
-
             try
             {
+                var owner = this.Session.QuerySelectedDomainOfExpertise(this.Thing);
+
                 this.IsBusy = true;
+                this.LoadingMessage = "Querying Parameter Subscriptions...";
 
-                Func<IEnumerable<Parameter>, bool> confirmationCallBack = p =>
-                    this.messageBoxService.Show(
-                        $"{p.Count()} Parameter Subscriptions will be deleted. Are you sure?",
-                        "Delete Subscriptions",
-                        MessageBoxButton.OKCancel,
-                        MessageBoxImage.Information) == MessageBoxResult.OK;
+                var subscribedParameterOrOverrides = await Task.Run(() => this.QueryAllSubscribedParameterOrOverrides(owner));
 
-                await this.parameterSubscriptionBatchService.Delete(
-                    this.Session,
-                    this.Thing,
-                    result.IsUncategorizedIncluded,
-                    result.Categories,
-                    result.DomainOfExpertises,
-                    result.ParameterTypes,
-                    confirmationCallBack);
+                this.IsBusy = false;
+                this.LoadingMessage = string.Empty;
+
+                if (subscribedParameterOrOverrides.Count == 0)
+                {
+                    this.DialogNavigationService.NavigateModal(new OkDialogViewModel("Delete Subscriptions", "No parameters have been subscribed to"));
+                    return;
+                }
+
+                var filteredParameterTypes = subscribedParameterOrOverrides.Select(p => p.ParameterType).Distinct();
+
+                var filteredCategories = subscribedParameterOrOverrides
+                    .Select(p => p.Container).OfType<ICategorizableThing>().Distinct()
+                    .SelectMany(c => c.GetAllCategories()).Distinct();
+
+                var filteredDomainOfExpertises = subscribedParameterOrOverrides.Select(p => p.Owner).Distinct();
+
+                var categoryDomainParameterTypeSelectorDialogViewModel = new CategoryDomainParameterTypeSelectorDialogViewModel(filteredParameterTypes, filteredCategories, filteredDomainOfExpertises);
+
+                categoryDomainParameterTypeSelectorDialogViewModel.DialogTitle = "Remove Parameter Subscriptions";
+                categoryDomainParameterTypeSelectorDialogViewModel.IsParameterOverrideOptionVisible = true;
+
+                var result = this.DialogNavigationService.NavigateModal(categoryDomainParameterTypeSelectorDialogViewModel) as CategoryDomainParameterTypeSelectorResult;
+
+                if (result == null || !result.Result.HasValue || !result.Result.Value)
+                {
+                    return;
+                }
+
+                this.IsBusy = true;
+                this.LoadingMessage = "Querying Parameter Subscriptions...";
+
+                var parameterOrOverridesToUnsubscribe = await Task.Run(() => this.QuerySelectedSubscribedParameterOrOverrides(result));
+
+                this.IsBusy = false;
+                this.LoadingMessage = string.Empty;
+
+                if (parameterOrOverridesToUnsubscribe.Count == 0)
+                {
+                    this.DialogNavigationService.NavigateModal(new OkDialogViewModel("Delete Subscriptions", "No Parameter Subscriptions match the selection"));
+                    return;
+                }
+
+                var confirmation = new GenericConfirmationDialogViewModel("Delete Subscriptions", $"{parameterOrOverridesToUnsubscribe.Count} Parameter Subscriptions will be deleted. Are you sure?");
+
+                if (this.DialogNavigationService.NavigateModal(confirmation)?.Result != true)
+                {
+                    return;
+                }
+
+                this.IsBusy = true;
+                this.LoadingMessage = "Deleting Parameter Subscriptions...";
+
+                await this.parameterSubscriptionBatchService.Delete(this.Session, this.Thing, parameterOrOverridesToUnsubscribe);
             }
             catch (Exception exception)
             {
-                logger.Error(exception, "An error occured when creating ParameterSubscriptions in a batch operation");
+                logger.Error(exception, "An error occured when deleting ParameterSubscriptions in a batch operation");
+                this.Feedback = exception.Message;
             }
             finally
             {
                 this.IsBusy = false;
+                this.LoadingMessage = string.Empty;
+            }
+        }
+
+        /// <summary>
+        /// Queries the <see cref="ParameterOrOverrideBase"/>s of the <see cref="Iteration"/> that are subscribed to by the provided owner
+        /// </summary>
+        /// <param name="owner">
+        /// The <see cref="DomainOfExpertise"/> that owns the <see cref="ParameterSubscription"/>s and that is therefore not the owner
+        /// of the subscribed <see cref="ParameterOrOverrideBase"/>s
+        /// </param>
+        /// <returns>
+        /// A <see cref="List{ParameterOrOverrideBase}"/> that contains the subscribed <see cref="Parameter"/>s and <see cref="ParameterOverride"/>s
+        /// </returns>
+        private List<ParameterOrOverrideBase> QueryAllSubscribedParameterOrOverrides(DomainOfExpertise owner)
+        {
+            return this.QueryUnderSessionRefreshLock(() => this.Thing.Element
+                .SelectMany(e => e.Parameter.Cast<ParameterOrOverrideBase>().Concat(e.ContainedElement.SelectMany(u => u.ParameterOverride)))
+                .Where(p => p.Owner != owner && p.ParameterSubscription.Any(s => s.Owner == owner)));
+        }
+
+        /// <summary>
+        /// Queries the <see cref="ParameterOrOverrideBase"/>s that are subscribed to by the selected <see cref="DomainOfExpertise"/> and that
+        /// satisfy the selection criteria the user provided
+        /// </summary>
+        /// <param name="result">
+        /// The <see cref="CategoryDomainParameterTypeSelectorResult"/> that carries the selection criteria
+        /// </param>
+        /// <returns>
+        /// A <see cref="List{ParameterOrOverrideBase}"/> whose <see cref="ParameterSubscription"/>s are to be deleted
+        /// </returns>
+        private List<ParameterOrOverrideBase> QuerySelectedSubscribedParameterOrOverrides(CategoryDomainParameterTypeSelectorResult result)
+        {
+            return this.QueryUnderSessionRefreshLock(() => this.parameterSubscriptionBatchService.QuerySubscribedParameterOrOverrides(
+                this.Session,
+                this.Thing,
+                result.IsUncategorizedIncluded,
+                result.Categories,
+                result.DomainOfExpertises,
+                result.ParameterTypes,
+                result.IsParameterOverrideIncluded));
+        }
+
+        /// <summary>
+        /// Queries the <see cref="ParameterOrOverrideBase"/>s that are not yet subscribed to by the selected <see cref="DomainOfExpertise"/>
+        /// and that satisfy the selection criteria the user provided
+        /// </summary>
+        /// <param name="result">
+        /// The <see cref="CategoryDomainParameterTypeSelectorResult"/> that carries the selection criteria
+        /// </param>
+        /// <returns>
+        /// A <see cref="List{ParameterOrOverrideBase}"/> on which <see cref="ParameterSubscription"/>s are to be created
+        /// </returns>
+        private List<ParameterOrOverrideBase> QuerySelectedUnsubscribedParameterOrOverrides(CategoryDomainParameterTypeSelectorResult result)
+        {
+            return this.QueryUnderSessionRefreshLock(() => this.parameterSubscriptionBatchService.QueryUnsubscribedParameterOrOverrides(
+                this.Session,
+                this.Thing,
+                result.IsUncategorizedIncluded,
+                result.Categories,
+                result.DomainOfExpertises,
+                result.ParameterTypes,
+                result.IsParameterOverrideIncluded));
+        }
+
+        /// <summary>
+        /// Executes a query against the model while holding the session-refresh lock, so that it is safe to run on a background thread
+        /// </summary>
+        /// <param name="query">
+        /// The query to execute
+        /// </param>
+        /// <returns>
+        /// A <see cref="List{ParameterOrOverrideBase}"/> with the materialized result of the <paramref name="query"/>
+        /// </returns>
+        private List<ParameterOrOverrideBase> QueryUnderSessionRefreshLock(Func<IEnumerable<ParameterOrOverrideBase>> query)
+        {
+            try
+            {
+                LockProvider.EnterLock(LockType.SesionRefresh);
+
+                return query().ToList();
+            }
+            finally
+            {
+                LockProvider.ExitLock(LockType.SesionRefresh);
             }
         }
 

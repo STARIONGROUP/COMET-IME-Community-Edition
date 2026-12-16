@@ -55,12 +55,17 @@ namespace CDP4EngineeringModel.ViewModels.Dialogs
         /// <param name="domainOfExpertises">
         /// The selected instances of <see cref="DomainOfExpertise"/>
         /// </param>
-        public CategoryDomainParameterTypeSelectorResult(bool? messageBoxResult, bool isUncategorizedIncluded, IEnumerable<ParameterType> parameterTypes, IEnumerable<Category> categories, IEnumerable<DomainOfExpertise> domainOfExpertises) : base(messageBoxResult)
+        /// <param name="isParameterOverrideIncluded">
+        /// A value indicating whether the <see cref="CDP4Common.EngineeringModelData.ParameterOverride"/>s of the
+        /// <see cref="CDP4Common.EngineeringModelData.ElementUsage"/>s shall be included or not
+        /// </param>
+        public CategoryDomainParameterTypeSelectorResult(bool? messageBoxResult, bool isUncategorizedIncluded, IEnumerable<ParameterType> parameterTypes, IEnumerable<Category> categories, IEnumerable<DomainOfExpertise> domainOfExpertises, bool isParameterOverrideIncluded = false) : base(messageBoxResult)
         {
             this.IsUncategorizedIncluded = isUncategorizedIncluded;
             this.ParameterTypes = parameterTypes;
             this.Categories = categories;
             this.DomainOfExpertises = domainOfExpertises;
+            this.IsParameterOverrideIncluded = isParameterOverrideIncluded;
         }
 
         /// <summary>
@@ -68,6 +73,12 @@ namespace CDP4EngineeringModel.ViewModels.Dialogs
         /// not a member of a <see cref="Category"/> shall be included or not
         /// </summary>
         public bool IsUncategorizedIncluded { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the <see cref="CDP4Common.EngineeringModelData.ParameterOverride"/>s of the
+        /// <see cref="CDP4Common.EngineeringModelData.ElementUsage"/>s shall be included or not
+        /// </summary>
+        public bool IsParameterOverrideIncluded { get; set; }
 
         /// <summary>
         /// gets the selected instances of <see cref="ParameterType"/>
