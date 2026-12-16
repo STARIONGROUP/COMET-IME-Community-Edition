@@ -27,6 +27,8 @@ namespace CDP4Requirements.ViewModels
 {
     using System;
     using System.Collections.Generic;
+    using System.Linq;
+    using System.Threading.Tasks;
     using System.Windows;
 
     using CDP4Requirements.Services;
@@ -35,6 +37,9 @@ namespace CDP4Requirements.ViewModels
     using CDP4Common.EngineeringModelData;
 
     using CDP4Composition.Mvvm;
+    using CDP4Composition.Navigation;
+
+    using CDP4Dal;
 
     using DevExpress.Xpf.Core;
 
@@ -44,6 +49,11 @@ namespace CDP4Requirements.ViewModels
     /// </summary>
     public static class VandVPanelHelper
     {
+        /// <summary>
+        /// The caption of the create action, used on the message boxes it may raise.
+        /// </summary>
+        private const string CreateCaption = "Create V&V Item";
+
         /// <summary>
         /// Asserts that the model carries all the V&amp;V reference data a write needs, warning the user when it does
         /// not.
@@ -65,6 +75,136 @@ namespace CDP4Requirements.ViewModels
                 MessageBoxImage.Warning);
 
             return false;
+        }
+
+        /// <summary>
+        /// Asserts whether a requirement is one a V&amp;V item can be created for, which the V&amp;V items, the
+        /// procedure steps and the shared activities are not: they are requirements only because that is how the
+        /// metamodel carries them.
+        /// </summary>
+        /// <param name="requirement">The requirement.</param>
+        /// <returns>true when the requirement is a system requirement to be verified.</returns>
+        public static bool IsVerifiableRequirement(Requirement requirement)
+        {
+            return requirement != null
+                   && !requirement.IsDeprecated
+                   && requirement.GetContainerOfType<RequirementsSpecification>()?.IsDeprecated != true
+                   && !VandVCoverageQuery.IsVnVItem(requirement)
+                   && !VandVProcedureWriter.IsStep(requirement)
+                   && !VandVActivityQuery.IsActivity(requirement);
+        }
+
+        /// <summary>
+        /// Opens the V&amp;V item dialog for a requirement and, on OK, writes the item with its coverage, its
+        /// procedure and the activity that performs it.
+        /// </summary>
+        /// <param name="session">The <see cref="ISession"/>.</param>
+        /// <param name="iteration">The <see cref="Iteration"/> the item is written in.</param>
+        /// <param name="requirement">The requirement the item verifies.</param>
+        /// <param name="dialogNavigationService">The <see cref="IDialogNavigationService"/>.</param>
+        /// <returns>The created V&amp;V item, or null when the dialog was cancelled or the write failed.</returns>
+        /// <remarks>
+        /// Shared so that creating an item from the register and from the Requirements browser is one behaviour and
+        /// not two that drift (gh1551).
+        /// </remarks>
+        public static async Task<Requirement> CreateItemAsync(ISession session, Iteration iteration, Requirement requirement, IDialogNavigationService dialogNavigationService)
+        {
+            if (!EnsureReferenceData(iteration, CreateCaption))
+            {
+                return null;
+            }
+
+            var dialogViewModel = new VandVItemDialogViewModel(requirement, session);
+            var result = dialogNavigationService.NavigateModal(dialogViewModel);
+
+            if (result == null || result.Result != true)
+            {
+                return null;
+            }
+
+            Requirement created;
+
+            try
+            {
+                created = await new VandVItemCreator().CreateAsync(
+                    session,
+                    requirement,
+                    dialogViewModel.ShortName,
+                    dialogViewModel.Name,
+                    dialogViewModel.Owner,
+                    dialogViewModel.BuildAttributes(),
+                    dialogViewModel.LinkType);
+            }
+            catch (Exception ex)
+            {
+                DXMessageBox.Show("The V&V item could not be created:\n\n" + ex.Message, CreateCaption, MessageBoxButton.OK, MessageBoxImage.Error);
+
+                return null;
+            }
+
+            await SaveDetailsAsync(session, iteration, dialogViewModel, created, CreateCaption);
+
+            return created;
+        }
+
+        /// <summary>
+        /// Writes the coverage and the procedure of an already committed V&amp;V item, reporting a failure as the partial
+        /// save it is.
+        /// </summary>
+        /// <param name="session">The <see cref="ISession"/>.</param>
+        /// <param name="iteration">The <see cref="Iteration"/> the item lives in.</param>
+        /// <param name="dialogViewModel">The dialog holding the entered coverage and procedure.</param>
+        /// <param name="vandVItem">The V&amp;V item, already written to the server.</param>
+        /// <param name="caption">The caption of the action being performed, used on the message box.</param>
+        /// <returns>A <see cref="Task"/>.</returns>
+        public static async Task SaveDetailsAsync(ISession session, Iteration iteration, VandVItemDialogViewModel dialogViewModel, Requirement vandVItem, string caption)
+        {
+            try
+            {
+                await SaveCoverageAsync(session, iteration, dialogViewModel, vandVItem);
+                await new VandVProcedureWriter().WriteAsync(session, iteration, vandVItem, dialogViewModel.ProcedureSteps.ToList());
+                await new VandVActivityWriter().SetPerformedByAsync(session, iteration, vandVItem, dialogViewModel.SelectedActivity);
+            }
+            catch (Exception ex)
+            {
+                DXMessageBox.Show(
+                    $"The V&V item '{vandVItem.ShortName}' was saved, but its coverage and procedure were not:\n\n{ex.Message}\n\nOpen the item and save it again to complete it.",
+                    caption,
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+        }
+
+        /// <summary>
+        /// Writes the coverage selected on the dialog's Coverage tab. The dialog's selection is authoritative: an
+        /// empty selection on an item that has coverage links deletes them. Only a create with nothing selected is
+        /// skipped, so an item created without coverage costs no extra round-trip.
+        /// </summary>
+        /// <param name="session">The <see cref="ISession"/>.</param>
+        /// <param name="iteration">The <see cref="Iteration"/> the item lives in.</param>
+        /// <param name="dialogViewModel">The dialog holding the selection.</param>
+        /// <param name="vandVItem">The V&amp;V item the coverage belongs to.</param>
+        /// <returns>A <see cref="Task"/>.</returns>
+        private static async Task SaveCoverageAsync(ISession session, Iteration iteration, VandVItemDialogViewModel dialogViewModel, Requirement vandVItem)
+        {
+            var hasSelection = dialogViewModel.SelectedParameter != null
+                               || dialogViewModel.SelectedElementDefinition != null
+                               || dialogViewModel.SelectedOptions.Any()
+                               || dialogViewModel.SelectedStates.Any();
+
+            if (!hasSelection && !VandVCoverageWriter.QueryCoverageRelationships(iteration, vandVItem).Any())
+            {
+                return;
+            }
+
+            await new VandVCoverageWriter().SetCoverageAsync(
+                session,
+                iteration,
+                vandVItem,
+                dialogViewModel.SelectedParameter,
+                dialogViewModel.SelectedElementDefinition,
+                dialogViewModel.SelectedOptions.ToList(),
+                dialogViewModel.SelectedStates.ToList());
         }
 
         /// <summary>

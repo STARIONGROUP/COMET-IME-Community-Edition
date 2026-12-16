@@ -110,6 +110,11 @@ namespace CDP4Requirements.ViewModels
         private bool canCreateRequirement;
 
         /// <summary>
+        /// Backing field for <see cref="CanCreateVandVItem"/>
+        /// </summary>
+        private bool canCreateVandVItem;
+
+        /// <summary>
         /// Backing field for <see cref="CanCreateRequirementGroup"/>
         /// </summary>
         private bool canCreateRequirementGroup;
@@ -260,6 +265,11 @@ namespace CDP4Requirements.ViewModels
         public ReactiveCommand<Unit, Unit> NavigateToRequirementsSpecificationEditorCommand { get; private set; }
 
         /// <summary>
+        /// Gets the command that creates a V&amp;V item verifying the selected <see cref="Requirement"/>
+        /// </summary>
+        public ReactiveCommand<Unit, Unit> CreateVandVItemCommand { get; private set; }
+
+        /// <summary>
         /// Gets a value indicating whether the create <see cref="RequirementsSpecification"/> command can be executed
         /// </summary>
         public bool CanCreateReqSpec
@@ -284,6 +294,15 @@ namespace CDP4Requirements.ViewModels
         {
             get => this.canCreateRequirement;
             private set => this.RaiseAndSetIfChanged(ref this.canCreateRequirement, value);
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether a V&amp;V item may be created for the selected <see cref="Requirement"/>
+        /// </summary>
+        public bool CanCreateVandVItem
+        {
+            get => this.canCreateVandVItem;
+            private set => this.RaiseAndSetIfChanged(ref this.canCreateVandVItem, value);
         }
 
         /// <summary>
@@ -668,6 +687,23 @@ namespace CDP4Requirements.ViewModels
             this.CreateRequirementCommand = ReactiveCommandCreator.Create(this.ExecuteCreateRequirement, this.WhenAnyValue(x => x.CanCreateRequirement));
 
             this.NavigateToRequirementsSpecificationEditorCommand = ReactiveCommandCreator.Create(this.ExecuteNavigateToRequirementsSpecificationEditor);
+
+            this.CreateVandVItemCommand = ReactiveCommandCreator.CreateAsyncTask(this.ExecuteCreateVandVItem, this.WhenAnyValue(x => x.CanCreateVandVItem));
+        }
+
+        /// <summary>
+        /// Opens the V&amp;V item dialog for the selected requirement and, on OK, creates the item, so a requirement
+        /// can be given its verification without leaving the browser it was written in (gh1551).
+        /// </summary>
+        /// <returns>A <see cref="Task"/>.</returns>
+        private async Task ExecuteCreateVandVItem()
+        {
+            if (!(this.SelectedThing is RequirementRowViewModel row))
+            {
+                return;
+            }
+
+            await VandVPanelHelper.CreateItemAsync(this.Session, this.Thing, row.Thing, this.DialogNavigationService);
         }
 
         /// <summary>
@@ -709,6 +745,10 @@ namespace CDP4Requirements.ViewModels
         public override void ComputePermission()
         {
             base.ComputePermission();
+
+            this.CanCreateVandVItem = this.SelectedThing is RequirementRowViewModel requirementRow
+                                      && VandVPanelHelper.IsVerifiableRequirement(requirementRow.Thing)
+                                      && this.PermissionService.CanWrite(ClassKind.Requirement, this.Thing);
 
             if (this.SelectedThing == null)
             {
@@ -832,6 +872,17 @@ namespace CDP4Requirements.ViewModels
                         this.CreateRequirementGroupCommand,
                         MenuItemKind.Create,
                         ClassKind.RequirementsGroup));
+            }
+
+            if (this.SelectedThing is RequirementRowViewModel requirementRow && VandVPanelHelper.IsVerifiableRequirement(requirementRow.Thing))
+            {
+                this.ContextMenu.Add(
+                    new ContextMenuItemViewModel(
+                        "Create a V&V Item",
+                        "",
+                        this.CreateVandVItemCommand,
+                        MenuItemKind.Create,
+                        ClassKind.Requirement));
             }
 
             if (this.SelectedThing is RelationalExpressionRowViewModel relExpRow)
