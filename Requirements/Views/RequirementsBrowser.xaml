@@ -274,7 +274,11 @@
                 <dxg:TreeListColumn AllowEditing="True"
                                     CellTemplateSelector="{StaticResource SimpleParameterValueCellTemplateSelector}"
                                     Visible="{Binding IsSimpleParameterValuesDisplayed}"
-                                    FieldName="Value" />
+                                    FieldName="Value">
+                    <dxmvvm:Interaction.Behaviors>
+                        <behaviors:ValueSetColumnSortFilterBehavior />
+                    </dxmvvm:Interaction.Behaviors>
+                </dxg:TreeListColumn>
                 <dxg:TreeListColumn FieldName="OwnerName" />
                 <dxg:TreeListColumn FieldName="Categories" Header="Categories" Visible="True" ShowInColumnChooser="True" AllowColumnFiltering="False" />
                 <dxg:TreeListColumn FieldName="CategoryList" Header="Category" Visible="False" ShowInColumnChooser="False">
