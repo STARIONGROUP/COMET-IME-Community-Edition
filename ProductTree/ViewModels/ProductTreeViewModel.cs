@@ -495,11 +495,6 @@ namespace CDP4ProductTree.ViewModels
                 this.ContextMenu.Add(new ContextMenuItemViewModel("Create a Parameter Group", "", this.CreateParameterGroup, MenuItemKind.Create, ClassKind.ParameterGroup));
             }
 
-<<<<<<< HEAD
-            if (this.SelectedThing is ParameterGroupRowViewModel parameterGroupRow)
-            {
-                this.AddDeleteParameterGroupWithParametersContextMenuItem(parameterGroupRow.Thing);
-=======
             if (this.SelectedThing is ElementUsageRowViewModel usageRow)
             {
                 var definition = usageRow.Thing.ElementDefinition;
@@ -520,7 +515,11 @@ namespace CDP4ProductTree.ViewModels
                 {
                     this.ContextMenu.Insert(0, editMenu);
                 }
->>>>>>> upstream/development
+            }
+
+            if (this.SelectedThing is ParameterGroupRowViewModel parameterGroupRow)
+            {
+                this.AddDeleteParameterGroupWithParametersContextMenuItem(parameterGroupRow.Thing);
             }
 
             if (this.SelectedThing is IHavePath)
