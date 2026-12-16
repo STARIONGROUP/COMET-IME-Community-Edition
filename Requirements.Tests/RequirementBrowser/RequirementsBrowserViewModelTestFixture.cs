@@ -34,6 +34,7 @@ namespace CDP4Requirements.Tests.RequirementBrowser
     using System.Threading;
     using System.Threading.Tasks;
     using System.Windows;
+    using System.Windows.Input;
 
     using CDP4Common.CommonData;
     using CDP4Common.EngineeringModelData;
@@ -268,6 +269,69 @@ namespace CDP4Requirements.Tests.RequirementBrowser
             await vm.CreateRequirementCommand.Execute();
 
             this.dialogNavigation.Verify(x => x.Navigate(It.Is<Requirement>(r => r.Group != null), It.IsAny<IThingTransaction>(), this.session.Object, true, ThingDialogKind.Create, this.dialogNavigation.Object, It.IsAny<RequirementsSpecification>(), null));
+        }
+
+        [Test]
+        public async Task VerifyThatAVandVItemCanBeCreatedFromARequirementRow()
+        {
+            var vnvItemCategory = new Category(Guid.NewGuid(), this.cache, this.uri) { ShortName = "VnVItem", Name = "VnV Item" };
+            vnvItemCategory.PermissibleClass.Add(ClassKind.Requirement);
+
+            var requirement = new Requirement(Guid.NewGuid(), this.cache, this.uri) { ShortName = "REQ-1", Name = "req", Owner = this.domain };
+            var vnvItem = new Requirement(Guid.NewGuid(), this.cache, this.uri) { ShortName = "VNV-1", Name = "vnv", Owner = this.domain };
+            vnvItem.Category.Add(vnvItemCategory);
+
+            this.reqSpec.Requirement.Add(requirement);
+            this.reqSpec.Requirement.Add(vnvItem);
+
+            var vm = new RequirementsBrowserViewModel(this.iteration, this.session.Object, this.dialogNavigation.Object, this.panelNavigation.Object, null, null);
+            await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
+
+            var reqSpecRow = vm.ReqSpecificationRows.Single();
+            var requirementRow = reqSpecRow.ContainedRows.OfType<RequirementRowViewModel>().Single(x => x.Thing == requirement);
+            var vnvItemRow = reqSpecRow.ContainedRows.OfType<RequirementRowViewModel>().Single(x => x.Thing == vnvItem);
+
+            vm.SelectedThing = requirementRow;
+            vm.ComputePermission();
+            vm.PopulateContextMenu();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(vm.ContextMenu.Select(x => x.Header), Does.Contain("Create a V&V Item"));
+                Assert.That(((ICommand)vm.CreateVandVItemCommand).CanExecute(null), Is.True);
+            });
+
+            vm.SelectedThing = vnvItemRow;
+            vm.ComputePermission();
+            vm.PopulateContextMenu();
+
+            Assert.That(vm.ContextMenu.Select(x => x.Header), Does.Not.Contain("Create a V&V Item"), "a V&V item is not itself verified by another one");
+
+            vm.SelectedThing = reqSpecRow;
+            vm.ComputePermission();
+            vm.PopulateContextMenu();
+
+            Assert.That(vm.ContextMenu.Select(x => x.Header), Does.Not.Contain("Create a V&V Item"), "only a requirement is covered by a V&V item");
+
+            this.reqSpec.IsDeprecated = true;
+
+            vm.SelectedThing = requirementRow;
+            vm.ComputePermission();
+            vm.PopulateContextMenu();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(vm.ContextMenu.Select(x => x.Header), Does.Not.Contain("Create a V&V Item"), "a requirement of a deprecated specification is deprecated with it");
+                Assert.That(((ICommand)vm.CreateVandVItemCommand).CanExecute(null), Is.False);
+            });
+
+            this.reqSpec.IsDeprecated = false;
+            requirement.IsDeprecated = true;
+
+            vm.ComputePermission();
+            vm.PopulateContextMenu();
+
+            Assert.That(vm.ContextMenu.Select(x => x.Header), Does.Not.Contain("Create a V&V Item"), "a deprecated requirement is not verified either");
         }
 
         [Test]

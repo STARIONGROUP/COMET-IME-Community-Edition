@@ -43,11 +43,13 @@ namespace CDP4EngineeringModel.Tests
     using CDP4Common.SiteDirectoryData;
     using CDP4Common.Types;
 
+    using CDP4CommonView.ViewModels;
+
     using CDP4Composition.DragDrop;
     using CDP4Composition.Events;
     using CDP4Composition.Navigation;
     using CDP4Composition.Navigation.Interfaces;
-    using CDP4Composition.Services;
+    using CDP4Composition.ViewModels;
 
     using CDP4Dal;
     using CDP4Dal.Events;
@@ -81,7 +83,6 @@ namespace CDP4EngineeringModel.Tests
         private Mock<IParameterSubscriptionBatchService> parameterSubscriptionBatchService;
         private Mock<IChangeOwnershipBatchService> changeOwnershipBatchService;
         private Mock<IServiceLocator> serviceLocator;
-        private Mock<IMessageBoxService> messageBoxService;
         private Mock<IObfuscationService> obfuscationService;
 
         private SiteDirectory sitedir;
@@ -198,9 +199,7 @@ namespace CDP4EngineeringModel.Tests
             this.changeOwnershipBatchService = new Mock<IChangeOwnershipBatchService>();
 
             this.serviceLocator = new Mock<IServiceLocator>();
-            this.messageBoxService = new Mock<IMessageBoxService>();
             ServiceLocator.SetLocatorProvider(() => this.serviceLocator.Object);
-            this.serviceLocator.Setup(x => x.GetInstance<IMessageBoxService>()).Returns(this.messageBoxService.Object);
 
             if (Application.Current == null)
             {
@@ -1092,8 +1091,25 @@ namespace CDP4EngineeringModel.Tests
         [Test]
         public async Task Verify_that_ExecuteBatchCreateSubscriptionCommand_works_as_expected()
         {
-            var dialogResult = new CDP4EngineeringModel.ViewModels.Dialogs.CategoryDomainParameterTypeSelectorResult(true, false, Enumerable.Empty<ParameterType>(), Enumerable.Empty<Category>(), Enumerable.Empty<DomainOfExpertise>());
-            this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<IDialogViewModel>())).Returns(dialogResult);
+            var navigatedDialogViewModels = new List<IDialogViewModel>();
+
+            var dialogResult = new CDP4EngineeringModel.ViewModels.Dialogs.CategoryDomainParameterTypeSelectorResult(true, false, Enumerable.Empty<ParameterType>(), Enumerable.Empty<Category>(), Enumerable.Empty<DomainOfExpertise>(), true);
+
+            this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<IDialogViewModel>()))
+                .Callback<IDialogViewModel>(navigatedDialogViewModels.Add)
+                .Returns(dialogResult);
+
+            var parameter = new Parameter(Guid.NewGuid(), this.assembler.Cache, this.uri)
+            {
+                Container = this.elementDef,
+                ParameterType = this.pt,
+            };
+
+            this.elementDef.Parameter.Add(parameter);
+            this.iteration.Element.Add(this.elementDef);
+
+            this.parameterSubscriptionBatchService.Setup(x => x.QueryUnsubscribedParameterOrOverrides(this.session.Object, this.iteration, false, It.IsAny<IEnumerable<Category>>(), It.IsAny<IEnumerable<DomainOfExpertise>>(), It.IsAny<IEnumerable<ParameterType>>(), true))
+                .Returns(new List<ParameterOrOverrideBase> { parameter });
 
             var vm = new ElementDefinitionsBrowserViewModel(this.iteration, this.session.Object, null, null, this.dialogNavigationService.Object, null, this.parameterSubscriptionBatchService.Object, null);
             await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
@@ -1104,18 +1120,83 @@ namespace CDP4EngineeringModel.Tests
 
             await vm.BatchCreateSubscriptionCommand.Execute();
 
-            this.dialogNavigationService.Verify(x => x.NavigateModal(It.IsAny<IDialogViewModel>()), Times.Exactly(1));
+            Assert.That(navigatedDialogViewModels.Count, Is.EqualTo(2));
 
-            this.parameterSubscriptionBatchService.Verify(x => x.Create(this.session.Object, this.iteration, false, It.IsAny<IEnumerable<Category>>(), It.IsAny<IEnumerable<DomainOfExpertise>>(), It.IsAny<IEnumerable<ParameterType>>()), Times.Exactly(1));
+            var selectorDialogViewModel = navigatedDialogViewModels[0] as CDP4EngineeringModel.ViewModels.Dialogs.CategoryDomainParameterTypeSelectorDialogViewModel;
+            Assert.That(selectorDialogViewModel, Is.Not.Null);
+            Assert.That(selectorDialogViewModel.IsParameterOverrideOptionVisible, Is.True);
+
+            Assert.That(navigatedDialogViewModels[1], Is.InstanceOf<GenericConfirmationDialogViewModel>());
+
+            this.parameterSubscriptionBatchService.Verify(x => x.Create(this.session.Object, this.iteration, It.Is<IEnumerable<ParameterOrOverrideBase>>(p => p.Single() == parameter)), Times.Exactly(1));
+        }
+
+        [Test]
+        public async Task Verify_that_ExecuteBatchCreateSubscriptionCommand_does_not_create_when_the_confirmation_is_declined()
+        {
+            var navigatedDialogViewModels = new List<IDialogViewModel>();
+
+            var dialogResult = new CDP4EngineeringModel.ViewModels.Dialogs.CategoryDomainParameterTypeSelectorResult(true, false, Enumerable.Empty<ParameterType>(), Enumerable.Empty<Category>(), Enumerable.Empty<DomainOfExpertise>(), true);
+
+            this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<IDialogViewModel>()))
+                .Callback<IDialogViewModel>(navigatedDialogViewModels.Add)
+                .Returns<IDialogViewModel>(x => x is GenericConfirmationDialogViewModel ? new BaseDialogResult(false) : dialogResult);
+
+            var parameter = new Parameter(Guid.NewGuid(), this.assembler.Cache, this.uri)
+            {
+                Container = this.elementDef,
+                ParameterType = this.pt,
+            };
+
+            this.elementDef.Parameter.Add(parameter);
+            this.iteration.Element.Add(this.elementDef);
+
+            this.parameterSubscriptionBatchService.Setup(x => x.QueryUnsubscribedParameterOrOverrides(this.session.Object, this.iteration, false, It.IsAny<IEnumerable<Category>>(), It.IsAny<IEnumerable<DomainOfExpertise>>(), It.IsAny<IEnumerable<ParameterType>>(), true))
+                .Returns(new List<ParameterOrOverrideBase> { parameter });
+
+            var vm = new ElementDefinitionsBrowserViewModel(this.iteration, this.session.Object, null, null, this.dialogNavigationService.Object, null, this.parameterSubscriptionBatchService.Object, null);
+            await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
+
+            await vm.BatchCreateSubscriptionCommand.Execute();
+
+            Assert.That(navigatedDialogViewModels[1], Is.InstanceOf<GenericConfirmationDialogViewModel>());
+
+            this.parameterSubscriptionBatchService.Verify(x => x.Create(It.IsAny<ISession>(), It.IsAny<Iteration>(), It.IsAny<IEnumerable<ParameterOrOverrideBase>>()), Times.Never);
+        }
+
+        [Test]
+        public async Task Verify_that_ExecuteBatchCreateSubscriptionCommand_informs_the_user_when_nothing_matches_the_selection()
+        {
+            var navigatedDialogViewModels = new List<IDialogViewModel>();
+
+            var dialogResult = new CDP4EngineeringModel.ViewModels.Dialogs.CategoryDomainParameterTypeSelectorResult(true, false, Enumerable.Empty<ParameterType>(), Enumerable.Empty<Category>(), Enumerable.Empty<DomainOfExpertise>(), true);
+
+            this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<IDialogViewModel>()))
+                .Callback<IDialogViewModel>(navigatedDialogViewModels.Add)
+                .Returns(dialogResult);
+
+            this.iteration.Element.Add(this.elementDef);
+
+            var vm = new ElementDefinitionsBrowserViewModel(this.iteration, this.session.Object, null, null, this.dialogNavigationService.Object, null, this.parameterSubscriptionBatchService.Object, null);
+            await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
+
+            await vm.BatchCreateSubscriptionCommand.Execute();
+
+            Assert.That(navigatedDialogViewModels[1], Is.InstanceOf<OkDialogViewModel>());
+
+            this.parameterSubscriptionBatchService.Verify(x => x.Create(It.IsAny<ISession>(), It.IsAny<Iteration>(), It.IsAny<IEnumerable<ParameterOrOverrideBase>>()), Times.Never);
         }
 
         [Test]
         public async Task Verify_that_ExecuteBatchDeleteSubscriptionCommand_works_as_expected()
         {
-            this.messageBoxService.Setup(m => m.Show(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<MessageBoxButton>(), It.IsAny<MessageBoxImage>())).Returns(MessageBoxResult.OK);
+            var navigatedDialogViewModels = new List<IDialogViewModel>();
 
-            var dialogResult = new CDP4EngineeringModel.ViewModels.Dialogs.CategoryDomainParameterTypeSelectorResult(true, false, Enumerable.Empty<ParameterType>(), Enumerable.Empty<Category>(), Enumerable.Empty<DomainOfExpertise>());
-            this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<IDialogViewModel>())).Returns(dialogResult);
+            var dialogResult = new CDP4EngineeringModel.ViewModels.Dialogs.CategoryDomainParameterTypeSelectorResult(true, false, Enumerable.Empty<ParameterType>(), Enumerable.Empty<Category>(), Enumerable.Empty<DomainOfExpertise>(), true);
+
+            this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<IDialogViewModel>()))
+                .Callback<IDialogViewModel>(navigatedDialogViewModels.Add)
+                .Returns(dialogResult);
 
             var parameter = new Parameter(Guid.NewGuid(), this.assembler.Cache, this.uri)
             {
@@ -1127,6 +1208,9 @@ namespace CDP4EngineeringModel.Tests
             this.elementDef.Parameter.Add(parameter);
             this.iteration.Element.Add(this.elementDef);
 
+            this.parameterSubscriptionBatchService.Setup(x => x.QuerySubscribedParameterOrOverrides(this.session.Object, this.iteration, false, It.IsAny<IEnumerable<Category>>(), It.IsAny<IEnumerable<DomainOfExpertise>>(), It.IsAny<IEnumerable<ParameterType>>(), true))
+                .Returns(new List<ParameterOrOverrideBase> { parameter });
+
             var vm = new ElementDefinitionsBrowserViewModel(this.iteration, this.session.Object, null, null, this.dialogNavigationService.Object, null, this.parameterSubscriptionBatchService.Object, null);
             await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
 
@@ -1136,9 +1220,82 @@ namespace CDP4EngineeringModel.Tests
 
             await vm.BatchDeleteSubscriptionCommand.Execute();
 
-            this.dialogNavigationService.Verify(x => x.NavigateModal(It.IsAny<IDialogViewModel>()), Times.Exactly(1));
+            Assert.That(navigatedDialogViewModels.Count, Is.EqualTo(2));
 
-            this.parameterSubscriptionBatchService.Verify(x => x.Delete(this.session.Object, this.iteration, false, It.IsAny<IEnumerable<Category>>(), It.IsAny<IEnumerable<DomainOfExpertise>>(), It.IsAny<IEnumerable<ParameterType>>(), It.IsAny<Func<IEnumerable<Parameter>, bool>>()), Times.Exactly(1));
+            var selectorDialogViewModel = navigatedDialogViewModels[0] as CDP4EngineeringModel.ViewModels.Dialogs.CategoryDomainParameterTypeSelectorDialogViewModel;
+            Assert.That(selectorDialogViewModel, Is.Not.Null);
+            Assert.That(selectorDialogViewModel.IsParameterOverrideOptionVisible, Is.True);
+
+            Assert.That(navigatedDialogViewModels[1], Is.InstanceOf<GenericConfirmationDialogViewModel>());
+
+            this.parameterSubscriptionBatchService.Verify(x => x.Delete(this.session.Object, this.iteration, It.Is<IEnumerable<ParameterOrOverrideBase>>(p => p.Single() == parameter)), Times.Exactly(1));
+        }
+
+        [Test]
+        public async Task Verify_that_ExecuteBatchDeleteSubscriptionCommand_does_not_delete_when_the_confirmation_is_declined()
+        {
+            var navigatedDialogViewModels = new List<IDialogViewModel>();
+
+            var dialogResult = new CDP4EngineeringModel.ViewModels.Dialogs.CategoryDomainParameterTypeSelectorResult(true, false, Enumerable.Empty<ParameterType>(), Enumerable.Empty<Category>(), Enumerable.Empty<DomainOfExpertise>(), true);
+
+            this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<IDialogViewModel>()))
+                .Callback<IDialogViewModel>(navigatedDialogViewModels.Add)
+                .Returns<IDialogViewModel>(x => x is GenericConfirmationDialogViewModel ? new BaseDialogResult(false) : dialogResult);
+
+            var parameter = new Parameter(Guid.NewGuid(), this.assembler.Cache, this.uri)
+            {
+                Container = this.elementDef,
+                ParameterType = this.pt,
+            };
+
+            parameter.ParameterSubscription.Add(new ParameterSubscription(Guid.NewGuid(), this.assembler.Cache, this.uri) { Owner = this.domain });
+            this.elementDef.Parameter.Add(parameter);
+            this.iteration.Element.Add(this.elementDef);
+
+            this.parameterSubscriptionBatchService.Setup(x => x.QuerySubscribedParameterOrOverrides(this.session.Object, this.iteration, false, It.IsAny<IEnumerable<Category>>(), It.IsAny<IEnumerable<DomainOfExpertise>>(), It.IsAny<IEnumerable<ParameterType>>(), true))
+                .Returns(new List<ParameterOrOverrideBase> { parameter });
+
+            var vm = new ElementDefinitionsBrowserViewModel(this.iteration, this.session.Object, null, null, this.dialogNavigationService.Object, null, this.parameterSubscriptionBatchService.Object, null);
+            await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
+
+            await vm.BatchDeleteSubscriptionCommand.Execute();
+
+            Assert.That(navigatedDialogViewModels[1], Is.InstanceOf<GenericConfirmationDialogViewModel>());
+
+            this.parameterSubscriptionBatchService.Verify(x => x.Delete(It.IsAny<ISession>(), It.IsAny<Iteration>(), It.IsAny<IEnumerable<ParameterOrOverrideBase>>()), Times.Never);
+        }
+
+        [Test]
+        public async Task Verify_that_ExecuteBatchDeleteSubscriptionCommand_informs_the_user_when_nothing_is_subscribed_to()
+        {
+            var navigatedDialogViewModels = new List<IDialogViewModel>();
+
+            this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<IDialogViewModel>()))
+                .Callback<IDialogViewModel>(navigatedDialogViewModels.Add)
+                .Returns(new BaseDialogResult(true));
+
+            var parameter = new Parameter(Guid.NewGuid(), this.assembler.Cache, this.uri)
+            {
+                Container = this.elementDef,
+                ParameterType = this.pt,
+            };
+
+            parameter.ParameterSubscription.Add(new ParameterSubscription(Guid.NewGuid(), this.assembler.Cache, this.uri)
+            {
+                Owner = new DomainOfExpertise(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "another domain" }
+            });
+
+            this.elementDef.Parameter.Add(parameter);
+            this.iteration.Element.Add(this.elementDef);
+
+            var vm = new ElementDefinitionsBrowserViewModel(this.iteration, this.session.Object, null, null, this.dialogNavigationService.Object, null, this.parameterSubscriptionBatchService.Object, null);
+            await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
+
+            await vm.BatchDeleteSubscriptionCommand.Execute();
+
+            Assert.That(navigatedDialogViewModels.Single(), Is.InstanceOf<OkDialogViewModel>());
+
+            this.parameterSubscriptionBatchService.Verify(x => x.Delete(It.IsAny<ISession>(), It.IsAny<Iteration>(), It.IsAny<IEnumerable<ParameterOrOverrideBase>>()), Times.Never);
         }
 
         [Test]

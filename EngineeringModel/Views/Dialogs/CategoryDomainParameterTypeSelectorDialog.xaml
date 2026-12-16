@@ -9,8 +9,8 @@
              xmlns:items="clr-namespace:CDP4CommonView.Items;assembly=CDP4Composition"
              xmlns:navigation="clr-namespace:CDP4Composition.Navigation;assembly=CDP4Composition"
              xmlns:converters="clr-namespace:CDP4Composition.Converters;assembly=CDP4Composition"
-             Height="250"
-             Width="400"
+             Height="285"
+             Width="430"
              Title="{Binding DialogTitle,
                                         Mode=TwoWay,
                                         UpdateSourceTrigger=PropertyChanged}"
@@ -51,6 +51,11 @@
 
             <lc:LayoutItem Label="Include Uncategorized:">
                 <CheckBox HorizontalAlignment="Stretch" VerticalContentAlignment="Stretch" Margin="5" IsChecked="{Binding IsUncategorizedIncluded}"></CheckBox>
+            </lc:LayoutItem>
+
+            <lc:LayoutItem Label="Include Parameter Overrides:"
+                           Visibility="{Binding IsParameterOverrideOptionVisible, Converter={dx:BooleanToVisibilityConverter}}">
+                <CheckBox HorizontalAlignment="Stretch" VerticalContentAlignment="Stretch" Margin="5" IsChecked="{Binding IsParameterOverrideIncluded}"></CheckBox>
             </lc:LayoutItem>
 
             <lc:LayoutItem Label="Categories:">

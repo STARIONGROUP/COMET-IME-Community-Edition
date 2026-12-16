@@ -67,6 +67,16 @@ namespace CDP4EngineeringModel.ViewModels.Dialogs
         private bool isUncategorizedIncluded;
 
         /// <summary>
+        /// Backing field for <see cref="IsParameterOverrideIncluded"/> property
+        /// </summary>
+        private bool isParameterOverrideIncluded;
+
+        /// <summary>
+        /// Backing field for <see cref="IsParameterOverrideOptionVisible"/> property
+        /// </summary>
+        private bool isParameterOverrideOptionVisible;
+
+        /// <summary>
         /// Backing field for <see cref="DialogTitle"/> property
         /// </summary>
         private string dialogTitle;
@@ -153,6 +163,25 @@ namespace CDP4EngineeringModel.ViewModels.Dialogs
         }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the <see cref="CDP4Common.EngineeringModelData.ParameterOverride"/>s of the
+        /// <see cref="CDP4Common.EngineeringModelData.ElementUsage"/>s shall be included or not
+        /// </summary>
+        public bool IsParameterOverrideIncluded
+        {
+            get => this.isParameterOverrideIncluded;
+            set => this.RaiseAndSetIfChanged(ref this.isParameterOverrideIncluded, value);
+        }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the <see cref="IsParameterOverrideIncluded"/> option is presented to the user
+        /// </summary>
+        public bool IsParameterOverrideOptionVisible
+        {
+            get => this.isParameterOverrideOptionVisible;
+            set => this.RaiseAndSetIfChanged(ref this.isParameterOverrideOptionVisible, value);
+        }
+
+        /// <summary>
         /// Gets the Ok Command
         /// </summary>
         public ReactiveCommand<Unit, Unit> OkCommand { get; private set; }
@@ -191,7 +220,7 @@ namespace CDP4EngineeringModel.ViewModels.Dialogs
         /// </summary>
         private void ExecuteOk()
         {
-            this.DialogResult = new CategoryDomainParameterTypeSelectorResult(true, this.IsUncategorizedIncluded, this.selectedParameterTypes, this.selectedCategories, this.selectedOwners);
+            this.DialogResult = new CategoryDomainParameterTypeSelectorResult(true, this.IsUncategorizedIncluded, this.selectedParameterTypes, this.selectedCategories, this.selectedOwners, this.IsParameterOverrideIncluded);
         }
     }
 }
