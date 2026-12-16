@@ -155,6 +155,7 @@
             <dxg:TreeListControl.Columns>
                 <dxg:TreeListColumn FieldName="ShortName" Header="Short Name" Width="170" Fixed="Left" />
                 <dxg:TreeListColumn FieldName="Name" Header="Name" Width="230" />
+                <dxg:TreeListColumn FieldName="Definition" Header="Description" Width="260" />
                 <dxg:TreeListColumn FieldName="Coverage" Header="Coverage" Width="110" />
                 <dxg:TreeListColumn FieldName="Owner" Header="Owner" Width="80" AllowColumnFiltering="False" />
                 <dxg:TreeListColumn FieldName="Method" Header="Method" Width="110" Visible="{Binding DataContext.SelectedView.ShowsPlanning, RelativeSource={RelativeSource AncestorType=dxg:TreeListControl}}" />

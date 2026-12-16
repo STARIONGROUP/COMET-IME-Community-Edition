@@ -26,6 +26,7 @@
 namespace CDP4Requirements.ViewModels.Rows
 {
     using System.Collections.Generic;
+    using System.Linq;
 
     using CDP4Requirements.Rdl;
     using CDP4Requirements.Services;
@@ -50,6 +51,11 @@ namespace CDP4Requirements.ViewModels.Rows
         /// Backing field for <see cref="Name"/>
         /// </summary>
         private string name;
+
+        /// <summary>
+        /// Backing field for <see cref="Definition"/>
+        /// </summary>
+        private string definition;
 
         /// <summary>
         /// Backing field for <see cref="ShortName"/>
@@ -125,6 +131,16 @@ namespace CDP4Requirements.ViewModels.Rows
         {
             get => this.name;
             private set => this.RaiseAndSetIfChanged(ref this.name, value);
+        }
+
+        /// <summary>
+        /// Gets the description of the activity, which is the first <see cref="CDP4Common.CommonData.Definition"/>
+        /// of the <see cref="Requirement"/> that carries it.
+        /// </summary>
+        public string Definition
+        {
+            get => this.definition;
+            private set => this.RaiseAndSetIfChanged(ref this.definition, value);
         }
 
         /// <summary>
@@ -255,6 +271,7 @@ namespace CDP4Requirements.ViewModels.Rows
         {
             this.Name = this.Thing.Name;
             this.ShortName = this.Thing.ShortName;
+            this.Definition = this.Thing.Definition.FirstOrDefault()?.Content;
             this.Method = VandVCoverageQuery.Attribute(this.Thing, VandVParameter.Method);
             this.Stage = VandVCoverageQuery.Attribute(this.Thing, VandVParameter.Stage);
             this.Level = VandVCoverageQuery.Attribute(this.Thing, VandVParameter.Level);

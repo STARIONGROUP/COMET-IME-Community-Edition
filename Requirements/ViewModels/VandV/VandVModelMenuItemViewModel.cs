@@ -33,6 +33,7 @@ namespace CDP4Requirements.ViewModels
     using System.Windows;
 
     using CDP4Requirements.Rdl;
+    using CDP4Requirements.Services;
 
     using CDP4Common.EngineeringModelData;
 
@@ -138,7 +139,12 @@ namespace CDP4Requirements.ViewModels
 
             if (!check.HasMissingItems)
             {
-                DXMessageBox.Show("The V&V reference data is already present in this model. Nothing to create.", Caption, MessageBoxButton.OK, MessageBoxImage.Information);
+                // one-off gh1565 migration, delete this call together with VandVDescriptionMigration
+                if (!await this.OfferDescriptionMigration())
+                {
+                    DXMessageBox.Show("The V&V reference data is already present in this model. Nothing to create.", Caption, MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+
                 return;
             }
 
@@ -200,6 +206,57 @@ namespace CDP4Requirements.ViewModels
             {
                 DXMessageBox.Show("The V&V reference data could not be created:\n\n" + ex.Message, Caption, MessageBoxButton.OK, MessageBoxImage.Error);
             }
+        }
+
+        /// <summary>
+        /// Offers to move the descriptions of a model built before gh1565 out of their
+        /// <see cref="CDP4Common.EngineeringModelData.SimpleParameterValue"/> and into the
+        /// <see cref="CDP4Common.CommonData.Definition"/> they belong in, over every open iteration of the model.
+        /// </summary>
+        /// <returns>true when something was offered, so that the caller leaves the reporting to this method.</returns>
+        /// <remarks>
+        /// A one-off migration: delete this method together with <see cref="VandVDescriptionMigration"/> and the call
+        /// in <see cref="ExecuteSetUpVnV"/> once the models that need it have been through it.
+        /// </remarks>
+        private async Task<bool> OfferDescriptionMigration()
+        {
+            var outstanding = this.model.Iteration.Sum(iteration => VandVDescriptionMigration.QueryOutstanding(iteration).Count);
+
+            if (outstanding == 0)
+            {
+                return false;
+            }
+
+            var answer = DXMessageBox.Show(
+                $"{outstanding} V&V item(s), activity or step in this model still store their description as a parameter value instead of as the requirement's definition.\n\nMove them now? They will then show up in the Requirements browser and the diagrams, and can be edited in the normal Requirement dialog.",
+                Caption,
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (answer != MessageBoxResult.Yes)
+            {
+                return true;
+            }
+
+            try
+            {
+                var migration = new VandVDescriptionMigration();
+                var migrated = 0;
+
+                // over a copy: the write echo re-assembles the model, which modifies the collection being iterated
+                foreach (var iteration in this.model.Iteration.ToList())
+                {
+                    migrated += await migration.MigrateAsync(this.session, iteration);
+                }
+
+                DXMessageBox.Show($"{migrated} description(s) have been moved to the requirement definition.", Caption, MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                DXMessageBox.Show("The descriptions could not be moved:\n\n" + ex.Message, Caption, MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+
+            return true;
         }
     }
 }
