@@ -35,6 +35,7 @@ namespace CDP4Requirements.Tests.ViewModels
     using System.Windows;
     using System.Windows.Input;
 
+    using CDP4Requirements.Rdl;
     using CDP4Requirements.Services;
     using CDP4Requirements.ViewModels;
     using CDP4Requirements.ViewModels.Rows;
@@ -186,16 +187,21 @@ namespace CDP4Requirements.Tests.ViewModels
             var vnvItem = this.AddRequirement("VNV-1", true);
             this.AddSimpleParameterValue(vnvItem, "vnv_method", "Test");
             this.AddSimpleParameterValue(vnvItem, "vnv_status", "Passed");
+            this.SetAttribute(requirement, VandVParameter.Description, "the requirement text");
+            this.SetAttribute(vnvItem, VandVParameter.Description, "the item description");
             this.AddVerifiesRelationship(vnvItem, requirement);
 
             var browser = this.CreateBrowser();
-            var row = browser.RequirementRows.Single().ContainedRows.OfType<VandVItemRowViewModel>().Single();
+            var requirementRow = browser.RequirementRows.Single();
+            var row = requirementRow.ContainedRows.OfType<VandVItemRowViewModel>().Single();
 
             Assert.Multiple(() =>
             {
                 Assert.That(row.Method, Is.EqualTo("Test"));
                 Assert.That(row.Status, Is.EqualTo("Passed"));
                 Assert.That(row.Owner, Is.EqualTo("SYS"));
+                Assert.That(row.Definition, Is.EqualTo("the item description"), "the Description column of the register");
+                Assert.That(requirementRow.Definition, Is.EqualTo("the requirement text"), "the covered requirement reads in the same column");
             });
         }
 

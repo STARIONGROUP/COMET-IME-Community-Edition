@@ -38,6 +38,8 @@ namespace CDP4Requirements.Tests.Services
     using CDP4Common.SiteDirectoryData;
     using CDP4Common.Types;
 
+    using CDP4Composition.Utilities;
+
     using CDP4Dal;
     using CDP4Dal.Operations;
     using CDP4Dal.Permission;
@@ -214,6 +216,67 @@ namespace CDP4Requirements.Tests.Services
             var values = this.capturedOperationContainer.Operations.Select(o => o.ModifiedThing).OfType<DTO.SimpleParameterValue>().ToList();
 
             Assert.That(values, Has.Count.EqualTo(1), "blank fields are skipped");
+        }
+
+        [Test]
+        public async Task VerifyThatTheDescriptionIsWrittenAsTheRequirementDefinition()
+        {
+            var attributes = new Dictionary<string, string>
+            {
+                { VandVParameter.Status, "Planned" },
+                { VandVParameter.Description, "Run the endurance test on the shaker" }
+            };
+
+            await this.creator.CreateAsync(this.session.Object, this.requirement, "VNV_REQ_1_1", "Verify endurance", this.domain, attributes);
+
+            var written = this.capturedOperationContainer.Operations.Select(o => o.ModifiedThing).ToList();
+            var definitions = written.OfType<DTO.Definition>().ToList();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(definitions.Select(x => x.Content), Is.EqualTo(new[] { "Run the endurance test on the shaker" }));
+                Assert.That(definitions.Single().LanguageCode, Is.EqualTo(CultureInfoUtility.DefaultCultureName));
+                Assert.That(written.OfType<DTO.SimpleParameterValue>().Count(), Is.EqualTo(1), "only the status is a parameter value, the description is the Definition");
+            });
+        }
+
+        [Test]
+        public async Task VerifyThatAnItemCreatedWithoutADescriptionIsGivenOne()
+        {
+            await this.creator.CreateAsync(this.session.Object, this.requirement, "VNV_REQ_1_1", "Verify endurance", this.domain, new Dictionary<string, string>());
+
+            var definition = this.capturedOperationContainer.Operations.Select(o => o.ModifiedThing).OfType<DTO.Definition>().Single();
+
+            Assert.That(definition.Content, Is.EqualTo("Verify REQ-1: A requirement"), "without a Definition the item cannot be saved from the stock Requirement dialog");
+        }
+
+        [Test]
+        public void VerifyThatOnlyTheDefinitionIsReadAsTheDescription()
+        {
+            // the description parameter type is no longer seeded, this is the storage a model written before
+            // the move still carries
+            var parameterType = new TextParameterType(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = VandVParameter.Description, Name = VandVParameter.Description };
+
+            this.requirement.ParameterValue.Add(
+                new SimpleParameterValue(Guid.NewGuid(), this.assembler.Cache, this.uri)
+                {
+                    ParameterType = parameterType,
+                    Value = new ValueArray<string>(new[] { "a description written before the move" })
+                });
+
+            Assert.That(
+                VandVCoverageQuery.Attribute(this.requirement, VandVParameter.Description),
+                Is.Null,
+                "a model written before the move has to be migrated, the parameter value is not read");
+
+            this.requirement.Definition.Add(
+                new Definition(Guid.NewGuid(), this.assembler.Cache, this.uri)
+                {
+                    LanguageCode = CultureInfoUtility.DefaultCultureName,
+                    Content = "the current description"
+                });
+
+            Assert.That(VandVCoverageQuery.Attribute(this.requirement, VandVParameter.Description), Is.EqualTo("the current description"));
         }
 
         /// <summary>

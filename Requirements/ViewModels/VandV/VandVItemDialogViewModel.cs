@@ -1420,7 +1420,7 @@ namespace CDP4Requirements.ViewModels
             var ordinal = this.coveringItemCount + 1;
 
             return ordinal > 1
-                ? $"{verb} {this.Requirement.ShortName} ({ordinal})"
+                ? $"{verb} {this.Requirement.ShortName} {ordinal}"
                 : $"{verb} {this.Requirement.ShortName}";
         }
 

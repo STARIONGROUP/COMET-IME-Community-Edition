@@ -460,7 +460,9 @@ namespace CDP4Requirements.Rdl
         public const string ActivityNumber = "vnv_activity_no";
 
         /// <summary>
-        /// The activity description.
+        /// The description, carried by the thing's <see cref="CDP4Common.CommonData.Definition"/> rather than by a
+        /// parameter type of its own, which is why this one is not in <see cref="VandVRdlManifest.ParameterTypes"/>:
+        /// it names the attribute the dialogs and writers route, and the storage a model written before gh1565 used.
         /// </summary>
         public const string Description = "vnv_description";
 
@@ -570,7 +572,9 @@ namespace CDP4Requirements.Rdl
         public const string StepNumber = "vnv_step_no";
 
         /// <summary>
-        /// The action a procedure step prescribes.
+        /// The action a procedure step prescribes, carried by the step's
+        /// <see cref="CDP4Common.CommonData.Definition"/> rather than by a parameter type of its own, which is why
+        /// this one is not in <see cref="VandVRdlManifest.ParameterTypes"/>.
         /// </summary>
         public const string StepAction = "vnv_step_action";
 
@@ -717,7 +721,6 @@ namespace CDP4Requirements.Rdl
             new VandVParameterTypeDefinition(VandVParameter.Stage, "V&V Stage Gate", VandVParameterKind.Enumeration, "SRR", "PDR", "CDR", "TRR", "FAT", "HAT", "SAT", "ORR", "In-Service"),
             new VandVParameterTypeDefinition(VandVParameter.Level, "V&V Integration Level", VandVParameterKind.Enumeration, "Equipment", "Subsystem", "System", "System-of-Systems", "Operational"),
             new VandVParameterTypeDefinition(VandVParameter.ActivityNumber, "V&V Activity Number", VandVParameterKind.Text),
-            new VandVParameterTypeDefinition(VandVParameter.Description, "V&V Activity Description", VandVParameterKind.Text),
             new VandVParameterTypeDefinition(VandVParameter.Preconditions, "V&V Preconditions", VandVParameterKind.Text),
             new VandVParameterTypeDefinition(VandVParameter.Conditions, "V&V Conditions", VandVParameterKind.Text),
             new VandVParameterTypeDefinition(VandVParameter.AcceptanceCriteria, "V&V Acceptance Criteria", VandVParameterKind.Text),
@@ -742,7 +745,6 @@ namespace CDP4Requirements.Rdl
 
             new VandVParameterTypeDefinition(VandVParameter.ProcedureReference, "V&V Procedure Reference", VandVParameterKind.Text),
             new VandVParameterTypeDefinition(VandVParameter.StepNumber, "V&V Step Number", VandVParameterKind.Text),
-            new VandVParameterTypeDefinition(VandVParameter.StepAction, "V&V Step Action", VandVParameterKind.Text),
             new VandVParameterTypeDefinition(VandVParameter.StepExpectedResult, "V&V Step Expected Result", VandVParameterKind.Text),
             new VandVParameterTypeDefinition(VandVParameter.StepActualResult, "V&V Step Actual Result", VandVParameterKind.Text),
             new VandVParameterTypeDefinition(VandVParameter.StepResult, "V&V Step Result", VandVParameterKind.Enumeration, VandVStepResult.All)

@@ -141,6 +141,11 @@ namespace CDP4Requirements.Services
                 AddAttribute(vandVItem, mrdl, attribute.Key, attribute.Value, transaction);
             }
 
+            if (string.IsNullOrWhiteSpace(VandVDescription.Query(vandVItem)))
+            {
+                VandVDescription.Write(vandVItem, VandVParameter.Description, SuggestDescription(requirement, linkCategoryShortName), transaction);
+            }
+
             specification.Requirement.Add(vandVItem);
             transaction.Create(vandVItem);
 
@@ -190,6 +195,22 @@ namespace CDP4Requirements.Services
         }
 
         /// <summary>
+        /// Suggests the description of a new V&amp;V item for which none was entered, so that every item carries the
+        /// <see cref="DefinedThing.Definition"/> the stock Requirement dialog and the diagrams expect.
+        /// </summary>
+        /// <param name="requirement">The <see cref="Requirement"/> being covered.</param>
+        /// <param name="linkCategoryShortName">The category of the traceability link, <c>verifies</c> or <c>validates</c>.</param>
+        /// <returns>The suggested description.</returns>
+        public static string SuggestDescription(Requirement requirement, string linkCategoryShortName)
+        {
+            var verb = linkCategoryShortName == VandVCategory.Validates ? "Validate" : "Verify";
+
+            return string.IsNullOrWhiteSpace(requirement.Name)
+                ? $"{verb} {requirement.ShortName}"
+                : $"{verb} {requirement.ShortName}: {requirement.Name}";
+        }
+
+        /// <summary>
         /// Updates an existing V&amp;V item: its identification, its attributes (adding, changing or removing
         /// <see cref="SimpleParameterValue"/>s so a cleared field really is cleared), and, when the user switched
         /// between <c>verifies</c> and <c>validates</c>, the category of its traceability relationship.
@@ -231,30 +252,7 @@ namespace CDP4Requirements.Services
 
             foreach (var attribute in attributes)
             {
-                var existing = clone.ParameterValue.FirstOrDefault(x => x.ParameterType != null && x.ParameterType.ShortName == attribute.Key);
-
-                if (string.IsNullOrWhiteSpace(attribute.Value))
-                {
-                    if (existing != null)
-                    {
-                        clone.ParameterValue.Remove(existing);
-                        transaction.Delete(existing.Clone(false), clone);
-                    }
-
-                    continue;
-                }
-
-                if (existing == null)
-                {
-                    AddAttribute(clone, mrdl, attribute.Key, attribute.Value, transaction);
-                    continue;
-                }
-
-                if (existing.Value.FirstOrDefault() != attribute.Value)
-                {
-                    existing.Value = new ValueArray<string>(new[] { attribute.Value });
-                    transaction.CreateOrUpdate(existing);
-                }
+                SetAttribute(clone, mrdl, attribute.Key, attribute.Value, transaction);
             }
 
             var relationship = QueryCoveringRelationship(iteration, vandVItem);
@@ -376,8 +374,52 @@ namespace CDP4Requirements.Services
         }
 
         /// <summary>
+        /// Writes a V&amp;V attribute onto a deep-cloned requirement, adding, updating or removing it as needed. Shared
+        /// by every edit path so that an item, an activity and a step are all written the same way.
+        /// </summary>
+        /// <param name="clone">The requirement clone.</param>
+        /// <param name="mrdl">The model reference data library.</param>
+        /// <param name="parameterTypeShortName">The parameter type short-name.</param>
+        /// <param name="value">The value, empty to remove the attribute.</param>
+        /// <param name="transaction">The <see cref="ThingTransaction"/>.</param>
+        internal static void SetAttribute(Requirement clone, ReferenceDataLibrary mrdl, string parameterTypeShortName, string value, IThingTransaction transaction)
+        {
+            if (VandVDescription.IsDescriptionParameter(parameterTypeShortName))
+            {
+                VandVDescription.Write(clone, parameterTypeShortName, value, transaction);
+                return;
+            }
+
+            var existing = clone.ParameterValue.FirstOrDefault(x => x.ParameterType != null && x.ParameterType.ShortName == parameterTypeShortName);
+
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                if (existing != null)
+                {
+                    clone.ParameterValue.Remove(existing);
+                    transaction.Delete(existing.Clone(false), clone);
+                }
+
+                return;
+            }
+
+            if (existing == null)
+            {
+                AddAttribute(clone, mrdl, parameterTypeShortName, value, transaction);
+                return;
+            }
+
+            if (existing.Value.FirstOrDefault() != value)
+            {
+                existing.Value = new ValueArray<string>(new[] { value });
+                transaction.CreateOrUpdate(existing);
+            }
+        }
+
+        /// <summary>
         /// Adds a <see cref="SimpleParameterValue"/> for a V&amp;V attribute when a value was supplied and the parameter
-        /// type exists in the RDL chain.
+        /// type exists in the RDL chain. A descriptive attribute is written to the thing's
+        /// <see cref="DefinedThing.Definition"/> instead, see <see cref="VandVDescription"/>.
         /// </summary>
         /// <param name="vandVItem">The V&amp;V item <see cref="Requirement"/>.</param>
         /// <param name="mrdl">The model reference data library.</param>
@@ -386,6 +428,12 @@ namespace CDP4Requirements.Services
         /// <param name="transaction">The <see cref="ThingTransaction"/>.</param>
         internal static void AddAttribute(Requirement vandVItem, ReferenceDataLibrary mrdl, string parameterTypeShortName, string value, IThingTransaction transaction)
         {
+            if (VandVDescription.IsDescriptionParameter(parameterTypeShortName))
+            {
+                VandVDescription.Write(vandVItem, parameterTypeShortName, value, transaction);
+                return;
+            }
+
             if (string.IsNullOrWhiteSpace(value))
             {
                 return;

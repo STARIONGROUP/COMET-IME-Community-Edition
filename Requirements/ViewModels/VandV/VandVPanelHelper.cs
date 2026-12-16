@@ -65,11 +65,43 @@ namespace CDP4Requirements.ViewModels
         {
             if (VandVItemCreator.CanCreate(iteration))
             {
-                return true;
+                // one-off gh1565 migration, delete this call together with VandVDescriptionMigration
+                return EnsureDescriptionsAreMigrated(iteration, caption);
             }
 
             DXMessageBox.Show(
                 "The V&V reference data is not complete in this model yet. Run 'Set up V&V' on the Requirements ribbon tab first.",
+                caption,
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+
+            return false;
+        }
+
+        /// <summary>
+        /// Asserts that no V&amp;V thing in the model still stores its description as a
+        /// <see cref="CDP4Common.EngineeringModelData.SimpleParameterValue"/>, warning the user when some do.
+        /// </summary>
+        /// <param name="iteration">The <see cref="Iteration"/> the write would happen in.</param>
+        /// <param name="caption">The caption of the action being attempted, used on the message box.</param>
+        /// <returns>true when the write may proceed.</returns>
+        /// <remarks>
+        /// Descriptions are read from the <see cref="CDP4Common.CommonData.Definition"/> alone, so saving a thing that
+        /// has not been migrated would write back the blank the dialog loaded. Blocking the write is what makes the
+        /// one-off <see cref="VandVDescriptionMigration"/> required rather than merely available; delete this method,
+        /// its call in <see cref="EnsureReferenceData"/> and the migration itself together.
+        /// </remarks>
+        private static bool EnsureDescriptionsAreMigrated(Iteration iteration, string caption)
+        {
+            var outstanding = VandVDescriptionMigration.QueryOutstanding(iteration).Count;
+
+            if (outstanding == 0)
+            {
+                return true;
+            }
+
+            DXMessageBox.Show(
+                $"{outstanding} V&V item(s), activity or step in this model still store their description as a parameter value.\n\nRun 'Set up V&V' on the Requirements ribbon tab first to move them to the requirement definition. Editing before that would discard them.",
                 caption,
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);

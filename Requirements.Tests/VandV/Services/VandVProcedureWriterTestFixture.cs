@@ -37,6 +37,8 @@ namespace CDP4Requirements.Tests.Services
     using CDP4Common.SiteDirectoryData;
     using CDP4Common.Types;
 
+    using CDP4Composition.Utilities;
+
     using CDP4Dal;
     using CDP4Dal.Operations;
 
@@ -154,12 +156,37 @@ namespace CDP4Requirements.Tests.Services
             });
 
             var values = this.captured.Operations.Select(o => o.ModifiedThing).OfType<DTO.SimpleParameterValue>().ToList();
+            var definitions = this.captured.Operations.Select(o => o.ModifiedThing).OfType<DTO.Definition>().ToList();
 
             Assert.Multiple(() =>
             {
-                Assert.That(values.Any(x => x.Value.Contains("Power on the unit")), Is.True);
+                Assert.That(definitions.Select(x => x.Content), Is.EquivalentTo(new[] { "Power on the unit", "Apply 5 V" }), "the step's action is its Definition, so the step reads as a requirement everywhere");
                 Assert.That(values.Any(x => x.Value.Contains("Drew 98 mA")), Is.True);
                 Assert.That(values.Count(x => x.Value.Contains("1") || x.Value.Contains("2")), Is.GreaterThan(0), "steps carry their number");
+            });
+        }
+
+        [Test]
+        public async Task VerifyThatRewritingAStepMovesItsActionOutOfTheLegacyParameterValue()
+        {
+            var stored = this.AddStoredStep(1, "Power on");
+            this.AddValue(stored, "vnv_step_action", "Power on");
+
+            await this.writer.WriteAsync(
+                this.session.Object,
+                this.iteration,
+                this.vandVItem,
+                new List<VandVProcedureStep> { new VandVProcedureStep(stored) { Action = "Power on the unit" } });
+
+            var modified = this.captured.Operations.Select(o => o.ModifiedThing).ToList();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(modified.OfType<DTO.Definition>().Single().Content, Is.EqualTo("Power on the unit"));
+                Assert.That(
+                    this.captured.Operations.Any(o => o.OperationKind == OperationKind.Delete && o.ModifiedThing is DTO.SimpleParameterValue),
+                    Is.True,
+                    "the value written before the move is dropped so the two storages cannot contradict each other");
             });
         }
 
@@ -246,7 +273,7 @@ namespace CDP4Requirements.Tests.Services
                 this.AddValue(step, "vnv_step_no", number.Value.ToString());
             }
 
-            this.AddValue(step, "vnv_step_action", action);
+            this.SetDescription(step, action);
             this.specification.Requirement.Add(step);
 
             var link = new BinaryRelationship(Guid.NewGuid(), this.assembler.Cache, this.uri)
@@ -267,13 +294,30 @@ namespace CDP4Requirements.Tests.Services
             return step;
         }
 
+        private void SetDescription(Requirement requirement, string content)
+        {
+            var definition = new Definition(Guid.NewGuid(), this.assembler.Cache, this.uri)
+            {
+                LanguageCode = CultureInfoUtility.DefaultCultureName,
+                Content = content
+            };
+
+            requirement.Definition.Add(definition);
+            this.assembler.Cache.TryAdd(new CacheKey(definition.Iid, this.iteration.Iid), new Lazy<Thing>(() => definition));
+        }
+
         private void AddValue(Requirement step, string parameterTypeShortName, string value)
         {
-            step.ParameterValue.Add(new SimpleParameterValue(Guid.NewGuid(), this.assembler.Cache, this.uri)
+            var simpleParameterValue = new SimpleParameterValue(Guid.NewGuid(), this.assembler.Cache, this.uri)
             {
                 ParameterType = new TextParameterType(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = parameterTypeShortName },
                 Value = new ValueArray<string>(new[] { value })
-            });
+            };
+
+            step.ParameterValue.Add(simpleParameterValue);
+
+            // an uncached thing has no Original on Clone(), which silently drops a delete of it from the transaction
+            this.assembler.Cache.TryAdd(new CacheKey(simpleParameterValue.Iid, this.iteration.Iid), new Lazy<Thing>(() => simpleParameterValue));
         }
     }
 }
