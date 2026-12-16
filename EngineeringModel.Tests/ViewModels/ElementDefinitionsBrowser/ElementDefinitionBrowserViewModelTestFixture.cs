@@ -829,7 +829,7 @@ namespace CDP4EngineeringModel.Tests
         }
 
         [Test]
-        public async Task VerifyThatParameterGroupIsDeletedWithItsParametersInTheExpectedOrder()
+        public async Task VerifyThatParameterGroupIsDeletedWithItsParametersInOneWrite()
         {
             var group = new ParameterGroup(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "group" };
             var nestedGroup = new ParameterGroup(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "nested", ContainingGroup = group };
@@ -858,14 +858,10 @@ namespace CDP4EngineeringModel.Tests
 
             this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<IDialogViewModel>())).Returns(new BaseDialogResult(true));
 
-            var deleteSteps = new List<List<Guid>>();
+            var writes = new List<OperationContainer>();
 
             this.session.Setup(x => x.Write(It.IsAny<OperationContainer>()))
-                .Callback<OperationContainer>(x =>
-                {
-                    Assert.That(x.Operations.All(operation => operation.OperationKind == OperationKind.Delete), Is.True);
-                    deleteSteps.Add(x.Operations.Select(operation => operation.ModifiedThing.Iid).ToList());
-                })
+                .Callback<OperationContainer>(writes.Add)
                 .Returns(Task.CompletedTask);
 
             var vm = new ElementDefinitionsBrowserViewModel(this.iteration, this.session.Object, this.thingDialogNavigationService.Object, this.panelNavigationService.Object, this.dialogNavigationService.Object, null, null, null);
@@ -883,15 +879,13 @@ namespace CDP4EngineeringModel.Tests
 
             this.dialogNavigationService.Verify(x => x.NavigateModal(It.Is<IDialogViewModel>(dialog => dialog is CDP4Composition.ViewModels.ConfirmationDialogViewModel)), Times.Once);
 
-            Assert.That(deleteSteps, Has.Count.EqualTo(4), vm.Feedback);
-            Assert.That(deleteSteps[0], Is.EquivalentTo(new[] { parameter.Iid, deepParameter.Iid }));
-            Assert.That(deleteSteps[1], Is.EqualTo(new[] { deepGroup.Iid }));
-            Assert.That(deleteSteps[2], Is.EqualTo(new[] { nestedGroup.Iid }));
-            Assert.That(deleteSteps[3], Is.EqualTo(new[] { group.Iid }));
+            Assert.That(writes, Has.Count.EqualTo(1), vm.Feedback);
+            Assert.That(writes[0].Operations.All(operation => operation.OperationKind == OperationKind.Delete), Is.True);
+            Assert.That(writes[0].Operations.Select(operation => operation.ModifiedThing.Iid), Is.EquivalentTo(new[] { parameter.Iid, deepParameter.Iid, group.Iid, nestedGroup.Iid, deepGroup.Iid }));
         }
 
         [Test]
-        public async Task VerifyThatEmptyParameterGroupIsDeletedWithoutAParameterStep()
+        public async Task VerifyThatEmptyParameterGroupIsDeletedWithItsParameters()
         {
             var group = new ParameterGroup(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "group" };
             this.elementDef.ParameterGroup.Add(group);
@@ -914,7 +908,7 @@ namespace CDP4EngineeringModel.Tests
         }
 
         [Test]
-        public async Task VerifyThatDeletingStopsWhenAStepFails()
+        public async Task VerifyThatFeedbackIsSetWhenDeletingParameterGroupWithItsParametersFails()
         {
             var group = new ParameterGroup(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "group" };
             var parameter = new Parameter(Guid.NewGuid(), this.assembler.Cache, this.uri) { ParameterType = this.pt, Owner = this.domain, Group = group };
@@ -989,7 +983,7 @@ namespace CDP4EngineeringModel.Tests
         }
 
         [Test]
-        public async Task VerifyThatRowsAreUpdatedWhenParametersAndGroupsAreDeletedInSteps()
+        public async Task VerifyThatRowsAreUpdatedWhenParametersAndGroupsAreDeletedTogether()
         {
             var group = new ParameterGroup(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "group" };
             var nestedGroup = new ParameterGroup(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "nested", ContainingGroup = group };
@@ -1007,18 +1001,23 @@ namespace CDP4EngineeringModel.Tests
 
             var definitionRow = vm.ElementDefinitionRowViewModels.Single();
 
-            var revision = 50;
-
-            foreach (Action deleteStep in new Action[] { () => this.elementDef.Parameter.Remove(parameter), () => this.elementDef.ParameterGroup.Remove(nestedGroup), () => this.elementDef.ParameterGroup.Remove(group) })
-            {
-                deleteStep();
-                this.rev.SetValue(this.elementDef, revision++);
-                this.messageBus.SendObjectChangeEvent(this.elementDef, EventKind.Updated);
-            }
+            this.elementDef.Parameter.Remove(parameter);
+            this.elementDef.ParameterGroup.Remove(group);
+            this.elementDef.ParameterGroup.Remove(nestedGroup);
+            this.rev.SetValue(this.elementDef, 50);
+            this.messageBus.SendObjectChangeEvent(this.elementDef, EventKind.Updated);
 
             Assert.That(definitionRow.ContainedRows.Any(x => x.Thing is ParameterGroup), Is.False);
             Assert.That(definitionRow.ContainedRows.Count(x => x.Thing == ungroupedParameter), Is.EqualTo(1));
             Assert.That(definitionRow.ContainedRows.Any(x => x.Thing == parameter), Is.False);
+
+            // later updates of the groups are still handled
+            var newGroup = new ParameterGroup(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "new" };
+            this.elementDef.ParameterGroup.Add(newGroup);
+            this.rev.SetValue(this.elementDef, 60);
+            this.messageBus.SendObjectChangeEvent(this.elementDef, EventKind.Updated);
+
+            Assert.That(definitionRow.ContainedRows.Single(x => x.Thing is ParameterGroup).Thing, Is.SameAs(newGroup));
         }
 
         [Test]

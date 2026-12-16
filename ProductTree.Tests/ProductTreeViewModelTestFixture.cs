@@ -535,10 +535,10 @@ namespace ProductTree.Tests
             this.assembler.Cache.TryAdd(new CacheKey(group.Iid, this.iteration.Iid), new Lazy<Thing>(() => group));
             this.assembler.Cache.TryAdd(new CacheKey(parameter.Iid, this.iteration.Iid), new Lazy<Thing>(() => parameter));
 
-            var deleteSteps = new List<List<Guid>>();
+            var writes = new List<List<Guid>>();
 
             this.session.Setup(x => x.Write(It.IsAny<OperationContainer>()))
-                .Callback<OperationContainer>(x => deleteSteps.Add(x.Operations.Select(operation => operation.ModifiedThing.Iid).ToList()))
+                .Callback<OperationContainer>(x => writes.Add(x.Operations.Select(operation => operation.ModifiedThing.Iid).ToList()))
                 .Returns(Task.CompletedTask);
 
             var vm = new ProductTreeViewModel(this.option, this.session.Object, this.thingDialogNavigationService.Object, this.panelNavigationService.Object, this.dialogNavigationService.Object, null);
@@ -554,9 +554,8 @@ namespace ProductTree.Tests
 
             await ((ReactiveCommand<Unit, Unit>)deleteItem.MenuCommand).Execute();
 
-            Assert.That(deleteSteps, Has.Count.EqualTo(2), vm.Feedback);
-            Assert.That(deleteSteps[0], Is.EqualTo(new[] { parameter.Iid }));
-            Assert.That(deleteSteps[1], Is.EqualTo(new[] { group.Iid }));
+            Assert.That(writes, Has.Count.EqualTo(1), vm.Feedback);
+            Assert.That(writes[0], Is.EquivalentTo(new[] { parameter.Iid, group.Iid }));
         }
 
         [Test]

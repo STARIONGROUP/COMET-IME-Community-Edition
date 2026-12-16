@@ -580,9 +580,10 @@ namespace CDP4ProductTree.ViewModels
                 {
                     this.ContainedRows.RemoveWithoutDispose(this.parameterGroupCache[group]);
                 }
-                else
+                else if (this.parameterGroupCache.TryGetValue(group.ContainingGroup, out var containingGroupRow))
                 {
-                    this.parameterGroupCache[group.ContainingGroup].ContainedRows.RemoveWithoutDispose(this.parameterGroupCache[group]);
+                    // the row of a containing group deleted in the same update is already removed
+                    containingGroupRow.ContainedRows.RemoveWithoutDispose(this.parameterGroupCache[group]);
                 }
 
                 // Replace Groups before Dispose of deleted group
@@ -643,9 +644,10 @@ namespace CDP4ProductTree.ViewModels
                 {
                     this.ContainedRows.RemoveWithoutDispose(this.parameterCache[parameter]);
                 }
-                else
+                else if (this.parameterGroupCache.TryGetValue(parameter.Group, out var groupRow))
                 {
-                    this.parameterGroupCache[parameter.Group].ContainedRows.RemoveWithoutDispose(this.parameterCache[parameter]);
+                    // the row of a group deleted in the same update is already removed
+                    groupRow.ContainedRows.RemoveWithoutDispose(this.parameterCache[parameter]);
                 }
 
                 this.parameterCache[parameter].Dispose();

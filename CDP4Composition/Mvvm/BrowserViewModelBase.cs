@@ -635,10 +635,6 @@ namespace CDP4Composition.Mvvm
         /// Deletes a <see cref="ParameterGroup"/> together with its <see cref="Parameter"/>s and nested <see cref="ParameterGroup"/>s
         /// </summary>
         /// <param name="thing">The <see cref="ParameterGroup"/> to delete</param>
-        /// <remarks>
-        /// The rows of the browsers require a <see cref="ParameterGroup"/> to outlive what it contains.
-        /// The <see cref="Parameter"/>s are therefore deleted first, followed by each <see cref="ParameterGroup"/> starting from the most nested one.
-        /// </remarks>
         private async void ExecuteDeleteParameterGroupWithParameters(Thing thing)
         {
             if (!(thing is ParameterGroup parameterGroup) || !this.IsDeleteCommandAllowed())
@@ -655,32 +651,20 @@ namespace CDP4Composition.Mvvm
             }
 
             var groups = QueryGroupAndNestedGroups(parameterGroup);
-            var parameters = groups.SelectMany(x => x.ContainedParameter()).ToList();
-
-            var deleteSteps = new List<IEnumerable<Thing>>();
-
-            if (parameters.Any())
-            {
-                deleteSteps.Add(parameters);
-            }
-
-            deleteSteps.AddRange(Enumerable.Reverse(groups).Select(x => new Thing[] { x }));
+            var thingsToDelete = groups.SelectMany(x => x.ContainedParameter()).Cast<Thing>().Concat(groups);
 
             this.IsBusy = true;
 
             try
             {
-                foreach (var deleteStep in deleteSteps)
+                var transaction = new ThingTransaction(TransactionContextResolver.ResolveContext(this.Thing));
+
+                foreach (var thingToDelete in thingsToDelete)
                 {
-                    var transaction = new ThingTransaction(TransactionContextResolver.ResolveContext(this.Thing));
-
-                    foreach (var thingToDelete in deleteStep)
-                    {
-                        transaction.Delete(thingToDelete.Clone(false));
-                    }
-
-                    await this.Session.Write(transaction.FinalizeTransaction());
+                    transaction.Delete(thingToDelete.Clone(false));
                 }
+
+                await this.Session.Write(transaction.FinalizeTransaction());
             }
             catch (Exception ex)
             {
