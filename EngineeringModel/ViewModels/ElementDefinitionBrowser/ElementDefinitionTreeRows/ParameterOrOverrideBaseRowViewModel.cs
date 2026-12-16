@@ -538,7 +538,13 @@ namespace CDP4EngineeringModel.ViewModels
         private void UpdateScalarValueSet(ParameterValueSetBase valueSet, ParameterValueBaseRowViewModel row = null)
         {
             valueSet.ValueSwitch = row?.Switch ?? this.Switch.Value;
-            valueSet.Computed = row == null ? new ValueArray<string>(new List<string> { this.Computed }) : new ValueArray<string>(new List<string> { row.Computed });
+
+            // the Computed property of this row is a display value, the clone keeps the stored Computed value
+            if (row != null)
+            {
+                valueSet.Computed = new ValueArray<string>(new List<string> { row.Computed });
+            }
+
             valueSet.Manual = row == null ? new ValueArray<string>(new List<string> { this.Manual.ToValueSetString(this.ParameterType) }) : new ValueArray<string>(new List<string> { row.Manual.ToValueSetString(this.ParameterType) });
             valueSet.Reference = row == null ? new ValueArray<string>(new List<string> { this.Reference.ToValueSetString(this.ParameterType) }) : new ValueArray<string>(new List<string> { row.Reference.ToValueSetString(this.ParameterType) });
         }
