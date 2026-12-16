@@ -159,9 +159,9 @@ namespace CDP4Scripting.Tests.ViewModels
             Assert.DoesNotThrow(() => this.messageBus.SendMessage(scriptSaved));
             this.fileDialogService.Verify(x => x.GetSaveFileDialog(It.IsAny<string>(), null, ScriptingEngineRibbonPageGroupViewModel.DialogFilters, It.IsAny<string>(), 1), Times.Once);
             Assert.IsTrue(File.Exists(this.filePathSaveTest));
-            Assert.IsTrue(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsKey("test.py"));
+            Assert.IsTrue(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsKey(panelVM.Object));
             string result;
-            this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.TryGetValue("test.py", out result);
+            this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.TryGetValue(panelVM.Object, out result);
             Assert.AreEqual(this.filePathSaveTest, result);
 
             // The path of the file associated to the script panel is already stored in the dictionnary, the file should be overwritten
@@ -177,15 +177,17 @@ namespace CDP4Scripting.Tests.ViewModels
             Assert.DoesNotThrow(() => this.messageBus.SendMessage(scriptSaved));
             this.fileDialogService.Verify(x => x.GetSaveFileDialog("test.py", null, ScriptingEngineRibbonPageGroupViewModel.DialogFilters, It.IsAny<string>(), 1), Times.Once);
             Assert.IsTrue(File.Exists(this.filePath2));
-            this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.TryGetValue("testFile2.py", out result);
+            this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.TryGetValue(panelVM.Object, out result);
             Assert.AreEqual(this.filePath2, result);
             Assert.IsFalse(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsValue(this.filePathSaveTest));
-            Assert.IsFalse(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsKey("test.py"));
+            Assert.AreEqual(1, this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.Count);
 
-            // The fileDialogService.GetSaveFileDialog should be called once and returns "" that leads to an exception.
-            panelVM.SetupProperty(x => x.Caption, "new header");
+            // A panel that has never been saved, for which the fileDialogService.GetSaveFileDialog returns "" that leads to an exception.
+            var unsavedPanelVM = new Mock<IScriptPanelViewModel>();
+            unsavedPanelVM.SetupProperty(x => x.Caption, "new header");
+            unsavedPanelVM.SetupProperty(x => x.AvalonEditor, editor);
             this.fileDialogService.Setup(x => x.GetSaveFileDialog(It.IsAny<string>(), null, It.IsAny<string>(), It.IsAny<string>(), 1)).Returns("");
-            Assert.Throws<ArgumentNullException>(() => this.messageBus.SendMessage(scriptSaved));
+            Assert.Throws<ArgumentNullException>(() => this.messageBus.SendMessage(new ScriptPanelEvent(unsavedPanelVM.Object, ScriptPanelStatus.Saved)));
             this.fileDialogService.Verify(x => x.GetSaveFileDialog("new header", It.IsAny<string>(), ScriptingEngineRibbonPageGroupViewModel.DialogFilters, It.IsAny<string>(), 1), Times.Once);
 
             // The button "save all" has been pressed, the 2 scripts should be saved
@@ -207,7 +209,7 @@ namespace CDP4Scripting.Tests.ViewModels
             Assert.AreEqual("content of the testFile2.py file", content);
             this.fileDialogService.Verify(x => x.GetSaveFileDialog("python", null, ScriptingEngineRibbonPageGroupViewModel.DialogFilters, It.IsAny<string>(), 1), Times.Once);
             Assert.IsTrue(File.Exists(pythonFilePath));
-            this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.TryGetValue("test.py", out result);
+            this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.TryGetValue(panelVM2.Object, out result);
             Assert.AreEqual(pythonFilePath, result);
         }
 
@@ -251,9 +253,9 @@ namespace CDP4Scripting.Tests.ViewModels
             var viewModel = this.scriptingEngineRibbonPageGroupViewModel.CollectionScriptPanelViewModels.ElementAt(0);
             Assert.AreEqual("content of the python file", viewModel.AvalonEditor.Text);
             Assert.AreEqual("test.py", viewModel.Caption);
-            Assert.IsTrue(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsKey("test.py"));
+            Assert.IsTrue(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsKey(viewModel));
             string result;
-            this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.TryGetValue("test.py", out result);
+            this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.TryGetValue(viewModel, out result);
             Assert.AreEqual(this.filePathOpenTest, result);
 
             this.scriptPanelViewModel.SetupProperty(x => x.Caption, "test.py");
@@ -270,8 +272,8 @@ namespace CDP4Scripting.Tests.ViewModels
             viewModel = this.scriptingEngineRibbonPageGroupViewModel.CollectionScriptPanelViewModels.ElementAt(0);
             Assert.AreEqual("content of the python file", viewModel.AvalonEditor.Text);
             Assert.AreEqual("test.py", viewModel.Caption);
-            Assert.IsTrue(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsKey("test.py"));
-            this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.TryGetValue("test.py", out result);
+            Assert.IsTrue(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsKey(viewModel));
+            this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.TryGetValue(viewModel, out result);
             Assert.AreEqual(this.filePathOpenTest, result);
 
             // The path returns a filename with a text extension, the tabItemFactory.CreateTabItem should be called once.
@@ -286,8 +288,8 @@ namespace CDP4Scripting.Tests.ViewModels
             viewModel = this.scriptingEngineRibbonPageGroupViewModel.CollectionScriptPanelViewModels.ElementAt(1);
             Assert.AreEqual("content of the text file", viewModel.AvalonEditor.Text);
             Assert.AreEqual("test.txt", viewModel.Caption);
-            Assert.IsTrue(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsKey("test.txt"));
-            this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.TryGetValue("test.txt", out result);
+            Assert.IsTrue(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsKey(viewModel));
+            this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.TryGetValue(viewModel, out result);
             Assert.AreEqual(this.filePathOpenTest, result);
 
             // The method GetOpenFileDialog returns 3 paths
@@ -304,14 +306,14 @@ namespace CDP4Scripting.Tests.ViewModels
             viewModel = this.scriptingEngineRibbonPageGroupViewModel.CollectionScriptPanelViewModels.ElementAt(2);
             Assert.AreEqual("test2.txt", viewModel.Caption);
             Assert.AreEqual("content of the text file 2", viewModel.AvalonEditor.Text);
-            Assert.IsTrue(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsKey("test2.txt"));
-            this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.TryGetValue("test2.txt", out result);
+            Assert.IsTrue(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsKey(viewModel));
+            this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.TryGetValue(viewModel, out result);
             Assert.AreEqual(filePathOpenTest2, result);
             viewModel = this.scriptingEngineRibbonPageGroupViewModel.CollectionScriptPanelViewModels.ElementAt(3);
             Assert.AreEqual("test2.py", viewModel.Caption);
             Assert.AreEqual("content of the python file 2", viewModel.AvalonEditor.Text);
-            Assert.IsTrue(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsKey("test2.py"));
-            this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.TryGetValue("test2.py", out result);
+            Assert.IsTrue(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsKey(viewModel));
+            this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.TryGetValue(viewModel, out result);
             Assert.AreEqual(filePathOpenTest3, result);
         }
 
@@ -353,6 +355,42 @@ namespace CDP4Scripting.Tests.ViewModels
         }
 
         [Test]
+        public async Task VerifyThatTwoScriptsWithTheSameFileNameKeepTheirOwnPath()
+        {
+            var firstFilePath = Path.Combine(Directory.CreateDirectory(Path.Combine(TestContext.CurrentContext.TestDirectory, "a")).FullName, "same.py");
+            var secondFilePath = Path.Combine(Directory.CreateDirectory(Path.Combine(TestContext.CurrentContext.TestDirectory, "b")).FullName, "same.py");
+            File.WriteAllText(firstFilePath, "content of the first file");
+            File.WriteAllText(secondFilePath, "content of the second file");
+
+            string[] paths = { firstFilePath, secondFilePath };
+            this.fileDialogService.Setup(x => x.GetOpenFileDialog(false, false, true, It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), 4)).Returns(paths);
+
+            await this.scriptingEngineRibbonPageGroupViewModel.OpenScriptCommand.Execute();
+
+            Assert.That(this.scriptingEngineRibbonPageGroupViewModel.CollectionScriptPanelViewModels.Count, Is.EqualTo(2));
+
+            var firstPanel = this.scriptingEngineRibbonPageGroupViewModel.CollectionScriptPanelViewModels.ElementAt(0);
+            var secondPanel = this.scriptingEngineRibbonPageGroupViewModel.CollectionScriptPanelViewModels.ElementAt(1);
+            Assert.That(firstPanel.Caption, Is.EqualTo(secondPanel.Caption));
+            Assert.That(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles[firstPanel], Is.EqualTo(firstFilePath));
+            Assert.That(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles[secondPanel], Is.EqualTo(secondFilePath));
+
+            // saving the first panel must leave the file of the second panel untouched
+            firstPanel.AvalonEditor.Text = "edited content of the first file";
+            this.messageBus.SendMessage(new ScriptPanelEvent(firstPanel, ScriptPanelStatus.Saved));
+
+            Assert.That(File.ReadAllText(firstFilePath), Is.EqualTo("edited content of the first file"));
+            Assert.That(File.ReadAllText(secondFilePath), Is.EqualTo("content of the second file"));
+            this.fileDialogService.Verify(x => x.GetSaveFileDialog(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()), Times.Never);
+
+            // closing one panel must not drop the other panel's path
+            this.messageBus.SendMessage(new NavigationPanelEvent(firstPanel, new Mock<IPanelView>().Object, PanelStatus.Closed));
+
+            Assert.That(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsKey(firstPanel), Is.False);
+            Assert.That(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles[secondPanel], Is.EqualTo(secondFilePath));
+        }
+
+        [Test]
         public void VerifyThatHandleClosedPanelWorks()
         {
             var avalonEditor = new TextEditor();
@@ -376,8 +414,8 @@ namespace CDP4Scripting.Tests.ViewModels
             this.scriptingEngineRibbonPageGroupViewModel.CollectionScriptPanelViewModels.Add(panel2.Object);
             this.scriptingEngineRibbonPageGroupViewModel.CollectionScriptPanelViewModels.Add(panel3.Object);
 
-            this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.Add("panel 1", "path panel 1");
-            this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.Add("panel 3", "path panel 3");
+            this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.Add(panel1.Object, "path panel 1");
+            this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.Add(panel3.Object, "path panel 3");
 
             var panelView = new Mock<IPanelView>();
 
@@ -388,8 +426,8 @@ namespace CDP4Scripting.Tests.ViewModels
             Assert.IsTrue(this.scriptingEngineRibbonPageGroupViewModel.CollectionScriptPanelViewModels.Contains(panel1.Object));
             Assert.IsTrue(this.scriptingEngineRibbonPageGroupViewModel.CollectionScriptPanelViewModels.Contains(panel2.Object));
             Assert.IsFalse(this.scriptingEngineRibbonPageGroupViewModel.CollectionScriptPanelViewModels.Contains(panel3.Object));
-            Assert.IsTrue(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsKey("panel 1"));
-            Assert.IsFalse(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsKey("panel 3"));
+            Assert.IsTrue(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsKey(panel1.Object));
+            Assert.IsFalse(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsKey(panel3.Object));
 
             navigationPanelEvent = new NavigationPanelEvent(panel1.Object, panelView.Object, PanelStatus.Closed);
             this.messageBus.SendMessage(navigationPanelEvent);
@@ -397,7 +435,7 @@ namespace CDP4Scripting.Tests.ViewModels
             Assert.AreEqual(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.Count, 0);
             Assert.IsTrue(this.scriptingEngineRibbonPageGroupViewModel.CollectionScriptPanelViewModels.Contains(panel2.Object));
             Assert.IsFalse(this.scriptingEngineRibbonPageGroupViewModel.CollectionScriptPanelViewModels.Contains(panel1.Object));
-            Assert.IsFalse(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsKey("panel 1"));
+            Assert.IsFalse(this.scriptingEngineRibbonPageGroupViewModel.PathScriptingFiles.ContainsKey(panel1.Object));
         }
 
         [Test]
