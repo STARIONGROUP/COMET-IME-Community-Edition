@@ -1,6 +1,6 @@
 ﻿// --------------------------------------------------------------------------------------------------------------------
 // <copyright file="RibbonCategoryBehavior.cs" company="Starion Group S.A.">
-//    Copyright (c) 2015-2022 Starion Group S.A.
+//    Copyright (c) 2015-2026 Starion Group S.A.
 //
 //    Author: Sam Gerené, Alex Vorobiev, Alexander van Delft, Nathanael Smiechowski, Antoine Théate, Omar Elebiary
 //
@@ -99,7 +99,8 @@ namespace CDP4Composition.Mvvm.Behaviours
 
             var hostPanel = LayoutTreeHelper.GetVisualParents(this.AssociatedObject).OfType<DocumentPanel>().FirstOrDefault();
 
-            if (category == null)
+            // the category carries no Ribbon until the plugin ribbon content has been appended to the shell ribbon
+            if (category?.Ribbon == null)
             {
                 return;
             }

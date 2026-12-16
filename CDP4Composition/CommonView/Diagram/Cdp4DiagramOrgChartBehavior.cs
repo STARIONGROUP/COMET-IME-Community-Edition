@@ -1,6 +1,6 @@
 ﻿// -------------------------------------------------------------------------------------------------
 // <copyright file="Cdp4DiagramOrgChartBehavior.cs" company="Starion Group S.A.">
-//    Copyright (c) 2015-2021 Starion Group S.A.
+//    Copyright (c) 2015-2026 Starion Group S.A.
 //
 //    Author: Sam Gerené, Alex Vorobiev, Alexander van Delft, Nathanael Smiechowski, Simon Wood
 //
@@ -665,13 +665,22 @@ namespace CDP4CommonView.Diagram
         /// </summary>
         private void ClearCategory()
         {
-            foreach (var ribbonPageCategoryBase in this.mergedCategories)
+            foreach (var ribbonPageCategoryBase in this.mergedCategories ?? Enumerable.Empty<RibbonPageCategoryBase>())
             {
                 (this.mergeCategory as IRibbonMergingSupport)?.Unmerge(ribbonPageCategoryBase);
             }
 
-            // select a valid selected page
-            this.parentRibbon.SelectedPage = this.parentRibbon.ActualCategories.FirstOrDefault(x => x is RibbonDefaultPageCategory)?.ActualPages.FirstOrDefault();
+            // forget the merge so that a repeated unload cannot unmerge the same categories twice
+            this.mergedCategories = null;
+            this.mergeCategory = null;
+
+            // select a valid selected page; assigning a null page leaves the shell ribbon collapsed with no way to expand it
+            var defaultPage = this.parentRibbon?.ActualCategories.FirstOrDefault(x => x is RibbonDefaultPageCategory)?.ActualPages.FirstOrDefault();
+
+            if (defaultPage != null)
+            {
+                this.parentRibbon.SelectedPage = defaultPage;
+            }
         }
 
         /// <summary>
@@ -683,6 +692,12 @@ namespace CDP4CommonView.Diagram
             var diagramRibbon = LayoutTreeHelper.GetVisualChildren(diagramDesignerControl).OfType<DiagramRibbonControl>().FirstOrDefault();
 
             if (diagramRibbon == null)
+            {
+                return;
+            }
+
+            // a repeated Loaded, raised when the panel is re-docked or re-hosted, must not merge twice and orphan the first merge
+            if (this.mergedCategories != null)
             {
                 return;
             }
@@ -709,22 +724,29 @@ namespace CDP4CommonView.Diagram
             }
 
             // only merge if the category is visible, its visibility is controlled by RibbonCategoryBehavior
-            if (category.IsVisible)
+            if (!category.IsVisible)
             {
-                this.mergedCategories = new List<RibbonPageCategoryBase>();
-
-                foreach (var diagramRibbonActualCategory in diagramRibbon.ActualCategories)
-                {
-                    this.mergedCategories.Add(diagramRibbonActualCategory);
-                    ((IRibbonMergingSupport)category).Merge(diagramRibbonActualCategory);
-                }
-
-                // set the selected page to the appropriate first selection
-                this.parentRibbon.SelectedPage = category.ActualPages.FirstOrDefault() ?? this.mergedCategories.FirstOrDefault()?.ActualPages.FirstOrDefault();
+                return;
             }
+
+            this.mergedCategories = new List<RibbonPageCategoryBase>();
 
             // store category for cleanup
             this.mergeCategory = category;
+
+            foreach (var diagramRibbonActualCategory in diagramRibbon.ActualCategories)
+            {
+                this.mergedCategories.Add(diagramRibbonActualCategory);
+                ((IRibbonMergingSupport)category).Merge(diagramRibbonActualCategory);
+            }
+
+            // set the selected page to the appropriate first selection
+            var selectedPage = category.ActualPages.FirstOrDefault() ?? this.mergedCategories.FirstOrDefault()?.ActualPages.FirstOrDefault();
+
+            if (selectedPage != null)
+            {
+                this.parentRibbon.SelectedPage = selectedPage;
+            }
         }
 
         /// <summary>

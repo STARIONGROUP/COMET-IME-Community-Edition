@@ -1,6 +1,6 @@
 ﻿// --------------------------------------------------------------------------------------------------------------------
 // <copyright file="Cdp4DiagramOrgChartBehaviorTestFixture.cs" company="Starion Group S.A.">
-//    Copyright (c) 2015-2022 Starion Group S.A.
+//    Copyright (c) 2015-2026 Starion Group S.A.
 //
 //    Author: Sam Gerené, Alex Vorobiev, Alexander van Delft, Nathanael Smiechowski, Antoine Théate, Omar Elebiary
 //
@@ -25,6 +25,8 @@
 
 namespace CDP4Composition.Tests.Diagram
 {
+    using System.Collections.Generic;
+    using System.Reflection;
     using System.Threading;
 
     using CDP4Common.DiagramData;
@@ -40,6 +42,7 @@ namespace CDP4Composition.Tests.Diagram
     using CDP4Dal;
 
     using DevExpress.Xpf.Diagram;
+    using DevExpress.Xpf.Ribbon;
 
     using CommonServiceLocator;
 
@@ -275,6 +278,72 @@ namespace CDP4Composition.Tests.Diagram
             this.dropTarget.Verify(x => x.DragOver(this.diagramDropInfo.Object), Times.Never);
         }
 
+        [Test]
+        public void VerifyClearCategory()
+        {
+            var homePage = new RibbonPage { Caption = "Home" };
+            var defaultCategory = new RibbonDefaultPageCategory();
+            defaultCategory.Pages.Add(homePage);
 
+            var shellRibbon = new RibbonControl();
+            shellRibbon.Items.Add(defaultCategory);
+
+            var mergeCategory = new RibbonPageCategory { Name = "DiagramCategory" };
+
+            this.SetBehaviorField("parentRibbon", shellRibbon);
+            this.SetBehaviorField("mergeCategory", mergeCategory);
+            this.SetBehaviorField("mergedCategories", new List<RibbonPageCategoryBase> { new RibbonPageCategory() });
+
+            Assert.That(this.ClearCategory, Throws.Nothing);
+
+            Assert.That(this.GetBehaviorField("mergedCategories"), Is.Null);
+            Assert.That(this.GetBehaviorField("mergeCategory"), Is.Null);
+            Assert.That(shellRibbon.SelectedPage, Is.EqualTo(homePage));
+
+            // a repeated unload must not unmerge a second time
+            Assert.That(this.ClearCategory, Throws.Nothing);
+
+            // the merge was skipped because the category was not visible yet, so mergedCategories was never assigned
+            this.SetBehaviorField("mergeCategory", mergeCategory);
+
+            Assert.That(this.ClearCategory, Throws.Nothing);
+            Assert.That(shellRibbon.SelectedPage, Is.EqualTo(homePage));
+
+            // a shell ribbon without a default page must keep its selection rather than be left with none
+            var customCategory = new RibbonPageCategory { Name = "Custom" };
+            var customPage = new RibbonPage { Caption = "Custom" };
+            customCategory.Pages.Add(customPage);
+
+            var ribbonWithoutDefaultPage = new RibbonControl();
+            ribbonWithoutDefaultPage.Items.Add(customCategory);
+            ribbonWithoutDefaultPage.SelectedPage = customPage;
+
+            this.SetBehaviorField("parentRibbon", ribbonWithoutDefaultPage);
+            this.SetBehaviorField("mergeCategory", mergeCategory);
+
+            Assert.That(this.ClearCategory, Throws.Nothing);
+            Assert.That(ribbonWithoutDefaultPage.SelectedPage, Is.EqualTo(customPage));
+        }
+
+        private void ClearCategory()
+        {
+            typeof(Cdp4DiagramOrgChartBehavior)
+                .GetMethod("ClearCategory", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(this.cdp4DiagramOrgChartBehavior, null);
+        }
+
+        private void SetBehaviorField(string name, object value)
+        {
+            typeof(Cdp4DiagramOrgChartBehavior)
+                .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(this.cdp4DiagramOrgChartBehavior, value);
+        }
+
+        private object GetBehaviorField(string name)
+        {
+            return typeof(Cdp4DiagramOrgChartBehavior)
+                .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)
+                .GetValue(this.cdp4DiagramOrgChartBehavior);
+        }
     }
 }
