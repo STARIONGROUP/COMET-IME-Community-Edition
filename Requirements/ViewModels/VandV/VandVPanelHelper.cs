@@ -88,6 +88,7 @@ namespace CDP4Requirements.ViewModels
         {
             return requirement != null
                    && !requirement.IsDeprecated
+                   && requirement.GetContainerOfType<RequirementsSpecification>()?.IsDeprecated != true
                    && !VandVCoverageQuery.IsVnVItem(requirement)
                    && !VandVProcedureWriter.IsStep(requirement)
                    && !VandVActivityQuery.IsActivity(requirement);

@@ -312,6 +312,26 @@ namespace CDP4Requirements.Tests.RequirementBrowser
             vm.PopulateContextMenu();
 
             Assert.That(vm.ContextMenu.Select(x => x.Header), Does.Not.Contain("Create a V&V Item"), "only a requirement is covered by a V&V item");
+
+            this.reqSpec.IsDeprecated = true;
+
+            vm.SelectedThing = requirementRow;
+            vm.ComputePermission();
+            vm.PopulateContextMenu();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(vm.ContextMenu.Select(x => x.Header), Does.Not.Contain("Create a V&V Item"), "a requirement of a deprecated specification is deprecated with it");
+                Assert.That(((ICommand)vm.CreateVandVItemCommand).CanExecute(null), Is.False);
+            });
+
+            this.reqSpec.IsDeprecated = false;
+            requirement.IsDeprecated = true;
+
+            vm.ComputePermission();
+            vm.PopulateContextMenu();
+
+            Assert.That(vm.ContextMenu.Select(x => x.Header), Does.Not.Contain("Create a V&V Item"), "a deprecated requirement is not verified either");
         }
 
         [Test]
