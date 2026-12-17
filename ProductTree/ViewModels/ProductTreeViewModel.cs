@@ -289,6 +289,11 @@ namespace CDP4ProductTree.ViewModels
         public ReactiveCommand<Unit, Unit> CreateOverrideCommand { get; private set; }
 
         /// <summary>
+        /// Gets the <see cref="ReactiveCommand"/> to exclude the selected <see cref="ElementUsage"/> from the current <see cref="Option"/>
+        /// </summary>
+        public ReactiveCommand<Unit, Unit> RemoveUsageFromOptionCommand { get; private set; }
+
+        /// <summary>
         /// Gets the Top <see cref="ElementDefinition"/> for this <see cref="Option"/>
         /// </summary>
         /// <remarks>
@@ -415,6 +420,10 @@ namespace CDP4ProductTree.ViewModels
             this.CreateOverrideCommand = ReactiveCommandCreator.CreateAsyncTask(this.ExecuteCreateParameterOverride, this.WhenAnyValue(vm => vm.CanCreateOverride));
 
             this.ToggleUsageNamesCommand = ReactiveCommandCreator.Create(this.ToggleDisplayShortNamesOn);
+
+            this.RemoveUsageFromOptionCommand = ReactiveCommandCreator.CreateAsyncTask(
+                this.ExecuteRemoveUsageFromOption,
+                this.WhenAnyValue(x => x.SelectedThing).Select(row => row is ElementUsageRowViewModel usageRow && this.PermissionService.CanWrite(usageRow.Thing)));
         }
 
         /// <summary>
@@ -515,6 +524,8 @@ namespace CDP4ProductTree.ViewModels
                 {
                     this.ContextMenu.Insert(0, editMenu);
                 }
+
+                this.ContextMenu.Add(new ContextMenuItemViewModel("Remove Usage from this Option", "", this.RemoveUsageFromOptionCommand, MenuItemKind.Delete, ClassKind.ElementUsage));
             }
 
             if (this.SelectedThing is IHavePath)
@@ -790,6 +801,24 @@ namespace CDP4ProductTree.ViewModels
 
                 await this.DalWrite(transaction);
             }
+        }
+
+        /// <summary>
+        /// Execute the <see cref="RemoveUsageFromOptionCommand"/>
+        /// </summary>
+        private async Task ExecuteRemoveUsageFromOption()
+        {
+            if (this.SelectedThing is not ElementUsageRowViewModel usageRow)
+            {
+                return;
+            }
+
+            var transaction = new ThingTransaction(TransactionContextResolver.ResolveContext(usageRow.Thing));
+            var clone = usageRow.Thing.Clone(false);
+            clone.ExcludeOption.Add(this.Thing);
+            transaction.CreateOrUpdate(clone);
+
+            await this.DalWrite(transaction);
         }
 
         /// <summary>

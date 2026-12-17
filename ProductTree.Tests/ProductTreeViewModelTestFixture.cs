@@ -623,6 +623,48 @@ namespace ProductTree.Tests
         }
 
         [Test]
+        public async Task VerifyRemoveUsageFromOption()
+        {
+            var vm = new ProductTreeViewModel(this.option, this.session.Object, this.thingDialogNavigationService.Object, this.panelNavigationService.Object, this.dialogNavigationService.Object, null);
+            await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
+
+            var elementUsage = new ElementUsage(Guid.NewGuid(), this.assembler.Cache, this.uri)
+            {
+                Container = this.elementDef,
+                ElementDefinition = new ElementDefinition(Guid.NewGuid(), this.assembler.Cache, this.uri) { Container = this.iteration }
+            };
+
+            vm.SelectedThing = vm.TopElement.Single();
+            vm.PopulateContextMenu();
+
+            Assert.That(vm.ContextMenu.Select(x => x.Header), Has.No.Member("Remove Usage from this Option"));
+            Assert.That(((ICommand)vm.RemoveUsageFromOptionCommand).CanExecute(null), Is.False);
+
+            await vm.RemoveUsageFromOptionCommand.Execute();
+            this.session.Verify(x => x.Write(It.IsAny<OperationContainer>()), Times.Never);
+
+            vm.SelectedThing = new ElementUsageRowViewModel(elementUsage, this.option, this.session.Object, null);
+            vm.PopulateContextMenu();
+
+            var removeItem = vm.ContextMenu.Single(x => x.Header == "Remove Usage from this Option");
+            Assert.That(removeItem.MenuCommand, Is.SameAs(vm.RemoveUsageFromOptionCommand));
+            Assert.That(((ICommand)vm.RemoveUsageFromOptionCommand).CanExecute(null), Is.True);
+
+            await vm.RemoveUsageFromOptionCommand.Execute();
+
+            this.session.Verify(
+                x => x.Write(It.Is<OperationContainer>(container => container.Operations.Any(
+                    operation => operation.ModifiedThing.Iid == elementUsage.Iid
+                                 && ((CDP4Common.DTO.ElementUsage)operation.ModifiedThing).ExcludeOption.Contains(this.option.Iid)))),
+                Times.Once);
+
+            this.permissionService.Setup(x => x.CanWrite(elementUsage)).Returns(false);
+            vm.SelectedThing = new ElementUsageRowViewModel(elementUsage, this.option, this.session.Object, null);
+
+            Assert.That(((ICommand)vm.RemoveUsageFromOptionCommand).CanExecute(null), Is.False);
+        }
+
+        [Test]
         public async Task VerifyToggleNamesAndShortNames()
         {
             var vm = new ProductTreeViewModel(this.option, this.session.Object, this.thingDialogNavigationService.Object, this.panelNavigationService.Object, this.dialogNavigationService.Object, null);
