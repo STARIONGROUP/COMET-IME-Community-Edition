@@ -439,6 +439,70 @@ namespace CDP4Grapher.Tests.Helpers
         }
 
         [Test]
+        public void VerifyThatHiddenRelationshipsAreCountedPerDirection()
+        {
+            this.AddBinaryRelationship(this.spec1, this.spec2, this.traceCategory);
+            this.AddBinaryRelationship(this.spec3, this.spec1, this.traceCategory);
+            this.AddBinaryRelationship(this.spec1, this.spec4, this.otherCategory);
+
+            var multiRelationship = this.AddMultiRelationship(this.spec1, this.elementDefinition);
+            multiRelationship.Category.Add(this.traceCategory);
+
+            var builder = new RelationshipGraphBuilder(this.iteration);
+            var roots = new[] { this.spec1 };
+
+            // neither direction is expanded, so every relationship of spec1 is left out; the multi relationship is
+            // undirected and counts on both sides
+            var graph = builder.Build(roots, new RelationshipGraphConfiguration { DepthDown = 0, DepthUp = 0 });
+            var node = graph.Nodes.Single(x => x.Thing == this.spec1);
+
+            Assert.That(node.HiddenIncomingRelationshipCount, Is.EqualTo(2));
+            Assert.That(node.HiddenOutgoingRelationshipCount, Is.EqualTo(3));
+
+            // expanding downward only depicts the relationships that leave spec1
+            graph = builder.Build(roots, new RelationshipGraphConfiguration { DepthDown = 1, DepthUp = 0 });
+            node = graph.Nodes.Single(x => x.Thing == this.spec1);
+
+            Assert.That(node.HiddenIncomingRelationshipCount, Is.EqualTo(1));
+            Assert.That(node.HiddenOutgoingRelationshipCount, Is.EqualTo(0));
+
+            // with both directions expanded nothing is left out
+            graph = builder.Build(roots, new RelationshipGraphConfiguration { DepthDown = 1, DepthUp = 1 });
+            node = graph.Nodes.Single(x => x.Thing == this.spec1);
+
+            Assert.That(node.HiddenIncomingRelationshipCount, Is.EqualTo(0));
+            Assert.That(node.HiddenOutgoingRelationshipCount, Is.EqualTo(0));
+
+            // a relationship that the category filter rejects is left out as well
+            var filteredConfiguration = new RelationshipGraphConfiguration { DepthDown = 1, DepthUp = 1 };
+            filteredConfiguration.DefaultLevelFilter = new RelationshipGraphFilter();
+            filteredConfiguration.DefaultLevelFilter.Categories.Add(this.traceCategory);
+
+            graph = builder.Build(roots, filteredConfiguration);
+            node = graph.Nodes.Single(x => x.Thing == this.spec1);
+
+            Assert.That(node.HiddenIncomingRelationshipCount, Is.EqualTo(0));
+            Assert.That(node.HiddenOutgoingRelationshipCount, Is.EqualTo(1));
+
+            // so is a relationship whose other end was excluded from the diagram
+            var exclusionConfiguration = new RelationshipGraphConfiguration { DepthDown = 1, DepthUp = 1 };
+            exclusionConfiguration.ExcludedThings.Add(this.spec2.Iid);
+
+            graph = builder.Build(roots, exclusionConfiguration);
+            node = graph.Nodes.Single(x => x.Thing == this.spec1);
+
+            Assert.That(node.HiddenIncomingRelationshipCount, Is.EqualTo(0));
+            Assert.That(node.HiddenOutgoingRelationshipCount, Is.EqualTo(1));
+
+            // and so is everything the node maximum left off the diagram
+            graph = builder.Build(roots, new RelationshipGraphConfiguration { DepthDown = 1, DepthUp = 1, MaxNodes = 1 });
+            node = graph.Nodes.Single(x => x.Thing == this.spec1);
+
+            Assert.That(node.HiddenIncomingRelationshipCount, Is.EqualTo(2));
+            Assert.That(node.HiddenOutgoingRelationshipCount, Is.EqualTo(3));
+        }
+
+        [Test]
         public void VerifyThatBuildThrowsOnNullArguments()
         {
             var builder = new RelationshipGraphBuilder(this.iteration);

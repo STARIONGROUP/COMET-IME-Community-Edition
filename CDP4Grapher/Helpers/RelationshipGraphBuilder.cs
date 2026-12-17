@@ -148,7 +148,50 @@ namespace CDP4Grapher.Helpers
                 maxNodeCountReached = true;
             }
 
-            return new RelationshipGraph(nodes.Values.ToList(), edges, maxNodeCountReached);
+            var nodesWithHiddenRelationshipCounts = nodes.Values
+                .Select(node =>
+                {
+                    var hidden = this.CountHiddenRelationships(node.Thing, edgeKeys);
+                    return new RelationshipGraphNode(node.Thing, node.Level, hidden.Incoming, hidden.Outgoing);
+                })
+                .ToList();
+
+            return new RelationshipGraph(nodesWithHiddenRelationshipCounts, edges, maxNodeCountReached);
+        }
+
+        /// <summary>
+        /// Counts the <see cref="Relationship"/>s of a <see cref="Thing"/> that the graph does not depict, so that the
+        /// node can tell the user that there is more on this <see cref="Thing"/> than what is on screen
+        /// </summary>
+        /// <param name="thing">
+        /// The <see cref="Thing"/> that is on the diagram
+        /// </param>
+        /// <param name="edgeKeys">
+        /// The keys of the edges that the graph depicts
+        /// </param>
+        /// <returns>
+        /// The number of undepicted <see cref="Relationship"/>s on the target side and on the source side of the
+        /// <see cref="Thing"/>
+        /// </returns>
+        /// <remarks>
+        /// A <see cref="MultiRelationship"/> is undirected and is therefore counted on both sides, because it is
+        /// reachable from the <see cref="Thing"/> in either direction.
+        /// </remarks>
+        private (int Incoming, int Outgoing) CountHiddenRelationships(Thing thing, ISet<Tuple<Guid, Guid, Guid>> edgeKeys)
+        {
+            var hiddenMultiRelationshipCount = this.multiRelationshipsByRelatedThing[thing.Iid]
+                .Count(multiRelationship => multiRelationship.RelatedThing
+                    .Any(relatedThing => relatedThing != null
+                                         && relatedThing.Iid != thing.Iid
+                                         && !edgeKeys.Contains(BuildEdgeKey(multiRelationship, thing, relatedThing))));
+
+            var hiddenIncomingCount = this.binaryRelationshipsByTarget[thing.Iid]
+                .Count(binaryRelationship => !edgeKeys.Contains(BuildEdgeKey(binaryRelationship, binaryRelationship.Source, binaryRelationship.Target)));
+
+            var hiddenOutgoingCount = this.binaryRelationshipsBySource[thing.Iid]
+                .Count(binaryRelationship => !edgeKeys.Contains(BuildEdgeKey(binaryRelationship, binaryRelationship.Source, binaryRelationship.Target)));
+
+            return (hiddenIncomingCount + hiddenMultiRelationshipCount, hiddenOutgoingCount + hiddenMultiRelationshipCount);
         }
 
         /// <summary>
