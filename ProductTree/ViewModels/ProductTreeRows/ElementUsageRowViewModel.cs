@@ -708,9 +708,22 @@ namespace CDP4ProductTree.ViewModels
                 {
                     this.ContainedRows.RemoveWithoutDispose(this.parameterGroupCache[group]);
                 }
-                else
+                else if (this.parameterGroupCache.TryGetValue(group.ContainingGroup, out var containingGroupRow))
                 {
-                    this.parameterGroupCache[group.ContainingGroup].ContainedRows.RemoveWithoutDispose(this.parameterGroupCache[group]);
+                    // the row of a containing group deleted in the same update is already removed
+                    containingGroupRow.ContainedRows.RemoveWithoutDispose(this.parameterGroupCache[group]);
+                }
+
+                // Replace Groups before Dispose of deleted group
+                foreach (var kvp in this.parameterGroupContainment.Where(x => x.Value == group).ToList())
+                {
+                    this.UpdateParameterGroupPosition(kvp.Key);
+                }
+
+                // Replace parameters before Dispose of deleted group
+                foreach (var kvp in this.parameterOrOverrideContainerMap.Where(x => x.Value == group).ToList())
+                {
+                    this.UpdateParameterBasePosition(kvp.Key);
                 }
 
                 this.parameterGroupCache[group].Dispose();
@@ -768,9 +781,10 @@ namespace CDP4ProductTree.ViewModels
                 {
                     this.ContainedRows.RemoveWithoutDispose(this.parameterOrOverrideBaseCache[parameterOrOverride]);
                 }
-                else
+                else if (this.parameterGroupCache.TryGetValue(group, out var groupRow))
                 {
-                    this.parameterGroupCache[group].ContainedRows.RemoveWithoutDispose(this.parameterOrOverrideBaseCache[parameterOrOverride]);
+                    // the row of a group deleted in the same update is already removed
+                    groupRow.ContainedRows.RemoveWithoutDispose(this.parameterOrOverrideBaseCache[parameterOrOverride]);
                 }
 
                 this.parameterOrOverrideBaseCache[parameterOrOverride].Dispose();

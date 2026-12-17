@@ -517,6 +517,11 @@ namespace CDP4ProductTree.ViewModels
                 }
             }
 
+            if (this.SelectedThing is ParameterGroupRowViewModel parameterGroupRow)
+            {
+                this.AddDeleteParameterGroupWithParametersContextMenuItem(parameterGroupRow.Thing);
+            }
+
             if (this.SelectedThing is IHavePath)
             {
                 this.ContextMenu.Add(new ContextMenuItemViewModel("Copy Model Code to Clipboard", "", this.CopyModelCodeToClipboardCommand, MenuItemKind.None, ClassKind.NotThing));

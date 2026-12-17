@@ -28,6 +28,7 @@ namespace CDP4EngineeringModel.Tests
     using System;
     using System.Collections.Generic;
     using System.Linq;
+    using System.Reactive;
     using System.Reactive.Concurrency;
     using System.Reactive.Linq;
     using System.Reflection;
@@ -659,7 +660,7 @@ namespace CDP4EngineeringModel.Tests
 
             vm.SelectedThing = defRow.ContainedRows[1];
             vm.PopulateContextMenu();
-            Assert.AreEqual(11, vm.ContextMenu.Count);
+            Assert.AreEqual(12, vm.ContextMenu.Count);
 
             var usageRow = defRow.ContainedRows[2];
             var usage2Row = defRow.ContainedRows[3];
@@ -824,6 +825,198 @@ namespace CDP4EngineeringModel.Tests
 
             await vm.CreateParameterGroup.Execute();
             this.thingDialogNavigationService.Verify(x => x.Navigate(It.Is<ParameterGroup>(gr => gr.ContainingGroup == group), It.IsAny<IThingTransaction>(), this.session.Object, true, ThingDialogKind.Create, this.thingDialogNavigationService.Object, It.IsAny<Thing>(), null));
+        }
+
+        [Test]
+        public async Task VerifyThatParameterGroupIsDeletedWithItsParametersInOneWrite()
+        {
+            var group = new ParameterGroup(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "group" };
+            var nestedGroup = new ParameterGroup(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "nested", ContainingGroup = group };
+            var deepGroup = new ParameterGroup(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "deep", ContainingGroup = nestedGroup };
+            var otherGroup = new ParameterGroup(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "other" };
+
+            var parameter = new Parameter(Guid.NewGuid(), this.assembler.Cache, this.uri) { ParameterType = this.pt, Owner = this.domain, Group = group };
+            var deepParameter = new Parameter(Guid.NewGuid(), this.assembler.Cache, this.uri) { ParameterType = this.pt, Owner = this.domain, Group = deepGroup };
+            var otherParameter = new Parameter(Guid.NewGuid(), this.assembler.Cache, this.uri) { ParameterType = this.pt, Owner = this.domain, Group = otherGroup };
+            var ungroupedParameter = new Parameter(Guid.NewGuid(), this.assembler.Cache, this.uri) { ParameterType = this.pt, Owner = this.domain };
+
+            this.elementDef.ParameterGroup.Add(group);
+            this.elementDef.ParameterGroup.Add(nestedGroup);
+            this.elementDef.ParameterGroup.Add(deepGroup);
+            this.elementDef.ParameterGroup.Add(otherGroup);
+            this.elementDef.Parameter.Add(parameter);
+            this.elementDef.Parameter.Add(deepParameter);
+            this.elementDef.Parameter.Add(otherParameter);
+            this.elementDef.Parameter.Add(ungroupedParameter);
+            this.iteration.Element.Add(this.elementDef);
+
+            foreach (var thing in new Thing[] { group, nestedGroup, deepGroup, parameter, deepParameter })
+            {
+                this.assembler.Cache.TryAdd(new CacheKey(thing.Iid, this.iteration.Iid), new Lazy<Thing>(() => thing));
+            }
+
+            this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<IDialogViewModel>())).Returns(new BaseDialogResult(true));
+
+            var writes = new List<OperationContainer>();
+
+            this.session.Setup(x => x.Write(It.IsAny<OperationContainer>()))
+                .Callback<OperationContainer>(writes.Add)
+                .Returns(Task.CompletedTask);
+
+            var vm = new ElementDefinitionsBrowserViewModel(this.iteration, this.session.Object, this.thingDialogNavigationService.Object, this.panelNavigationService.Object, this.dialogNavigationService.Object, null, null, null);
+            await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
+
+            vm.SelectedThing = vm.ElementDefinitionRowViewModels.Single().ContainedRows.Single(x => x.Thing == group);
+            vm.PopulateContextMenu();
+
+            Assert.That(vm.ContextMenu.Single(x => x.Header == "Delete this Parameter Group").MenuCommand, Is.SameAs(vm.DeleteCommand));
+
+            var deleteItem = vm.ContextMenu.Single(x => x.Header == "Delete this Parameter Group and its Parameters");
+            Assert.IsTrue(deleteItem.CanExecute);
+
+            await ((ReactiveCommand<Unit, Unit>)deleteItem.MenuCommand).Execute();
+
+            this.dialogNavigationService.Verify(x => x.NavigateModal(It.Is<IDialogViewModel>(dialog => dialog is CDP4Composition.ViewModels.ConfirmationDialogViewModel)), Times.Once);
+
+            Assert.That(writes, Has.Count.EqualTo(1), vm.Feedback);
+            Assert.That(writes[0].Operations.All(operation => operation.OperationKind == OperationKind.Delete), Is.True);
+            Assert.That(writes[0].Operations.Select(operation => operation.ModifiedThing.Iid), Is.EquivalentTo(new[] { parameter.Iid, deepParameter.Iid, group.Iid, nestedGroup.Iid, deepGroup.Iid }));
+        }
+
+        [Test]
+        public async Task VerifyThatEmptyParameterGroupIsDeletedWithItsParameters()
+        {
+            var group = new ParameterGroup(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "group" };
+            this.elementDef.ParameterGroup.Add(group);
+            this.iteration.Element.Add(this.elementDef);
+            this.assembler.Cache.TryAdd(new CacheKey(group.Iid, this.iteration.Iid), new Lazy<Thing>(() => group));
+
+            this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<IDialogViewModel>())).Returns(new BaseDialogResult(true));
+
+            var vm = new ElementDefinitionsBrowserViewModel(this.iteration, this.session.Object, this.thingDialogNavigationService.Object, this.panelNavigationService.Object, this.dialogNavigationService.Object, null, null, null);
+            await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
+
+            vm.SelectedThing = vm.ElementDefinitionRowViewModels.Single().ContainedRows.Single(x => x.Thing == group);
+            vm.PopulateContextMenu();
+
+            var deleteItem = vm.ContextMenu.Single(x => x.Header == "Delete this Parameter Group and its Parameters");
+            await ((ReactiveCommand<Unit, Unit>)deleteItem.MenuCommand).Execute();
+
+            this.session.Verify(x => x.Write(It.IsAny<OperationContainer>()), Times.Once);
+            Assert.IsNull(vm.Feedback);
+        }
+
+        [Test]
+        public async Task VerifyThatFeedbackIsSetWhenDeletingParameterGroupWithItsParametersFails()
+        {
+            var group = new ParameterGroup(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "group" };
+            var parameter = new Parameter(Guid.NewGuid(), this.assembler.Cache, this.uri) { ParameterType = this.pt, Owner = this.domain, Group = group };
+
+            this.elementDef.ParameterGroup.Add(group);
+            this.elementDef.Parameter.Add(parameter);
+            this.iteration.Element.Add(this.elementDef);
+            this.assembler.Cache.TryAdd(new CacheKey(group.Iid, this.iteration.Iid), new Lazy<Thing>(() => group));
+            this.assembler.Cache.TryAdd(new CacheKey(parameter.Iid, this.iteration.Iid), new Lazy<Thing>(() => parameter));
+
+            this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<IDialogViewModel>())).Returns(new BaseDialogResult(true));
+            this.session.Setup(x => x.Write(It.IsAny<OperationContainer>())).Throws(new Exception("test"));
+
+            var vm = new ElementDefinitionsBrowserViewModel(this.iteration, this.session.Object, this.thingDialogNavigationService.Object, this.panelNavigationService.Object, this.dialogNavigationService.Object, null, null, null);
+            await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
+
+            vm.SelectedThing = vm.ElementDefinitionRowViewModels.Single().ContainedRows.Single(x => x.Thing == group);
+            vm.PopulateContextMenu();
+
+            var deleteItem = vm.ContextMenu.Single(x => x.Header == "Delete this Parameter Group and its Parameters");
+            await ((ReactiveCommand<Unit, Unit>)deleteItem.MenuCommand).Execute();
+
+            this.session.Verify(x => x.Write(It.IsAny<OperationContainer>()), Times.Once);
+            Assert.That(vm.Feedback, Is.EqualTo("test"));
+            Assert.IsFalse(vm.IsBusy);
+        }
+
+        [Test]
+        public async Task VerifyThatParameterGroupIsNotDeletedWithItsParametersWhenNotConfirmed()
+        {
+            var group = new ParameterGroup(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "group" };
+            this.elementDef.ParameterGroup.Add(group);
+            this.iteration.Element.Add(this.elementDef);
+
+            this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<IDialogViewModel>())).Returns(new BaseDialogResult(false));
+
+            var vm = new ElementDefinitionsBrowserViewModel(this.iteration, this.session.Object, this.thingDialogNavigationService.Object, this.panelNavigationService.Object, this.dialogNavigationService.Object, null, null, null);
+            await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
+
+            vm.SelectedThing = vm.ElementDefinitionRowViewModels.Single().ContainedRows.Single(x => x.Thing == group);
+            vm.PopulateContextMenu();
+
+            var deleteItem = vm.ContextMenu.Single(x => x.Header == "Delete this Parameter Group and its Parameters");
+            await ((ReactiveCommand<Unit, Unit>)deleteItem.MenuCommand).Execute();
+
+            this.session.Verify(x => x.Write(It.IsAny<OperationContainer>()), Times.Never);
+        }
+
+        [Test]
+        public async Task VerifyThatDeleteParameterGroupWithParametersIsDisabledWithoutPermissionOnAParameter()
+        {
+            var group = new ParameterGroup(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "group" };
+            var parameter = new Parameter(Guid.NewGuid(), this.assembler.Cache, this.uri) { ParameterType = this.pt, Owner = this.domain, Group = group };
+
+            this.elementDef.ParameterGroup.Add(group);
+            this.elementDef.Parameter.Add(parameter);
+            this.iteration.Element.Add(this.elementDef);
+
+            var vm = new ElementDefinitionsBrowserViewModel(this.iteration, this.session.Object, this.thingDialogNavigationService.Object, this.panelNavigationService.Object, this.dialogNavigationService.Object, null, null, null);
+            await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
+
+            vm.SelectedThing = vm.ElementDefinitionRowViewModels.Single().ContainedRows.Single(x => x.Thing == group);
+
+            this.permissionService.Setup(x => x.CanWrite(parameter)).Returns(false);
+
+            vm.PopulateContextMenu();
+
+            var deleteItem = vm.ContextMenu.Single(x => x.Header == "Delete this Parameter Group and its Parameters");
+
+            Assert.IsFalse(deleteItem.CanExecute);
+            Assert.IsFalse(deleteItem.MenuCommand.CanExecute(null));
+        }
+
+        [Test]
+        public async Task VerifyThatRowsAreUpdatedWhenParametersAndGroupsAreDeletedTogether()
+        {
+            var group = new ParameterGroup(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "group" };
+            var nestedGroup = new ParameterGroup(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "nested", ContainingGroup = group };
+            var parameter = new Parameter(Guid.NewGuid(), this.assembler.Cache, this.uri) { ParameterType = this.pt, Owner = this.domain, Group = nestedGroup };
+            var ungroupedParameter = new Parameter(Guid.NewGuid(), this.assembler.Cache, this.uri) { ParameterType = this.pt, Owner = this.domain };
+
+            this.elementDef.ParameterGroup.Add(group);
+            this.elementDef.ParameterGroup.Add(nestedGroup);
+            this.elementDef.Parameter.Add(parameter);
+            this.elementDef.Parameter.Add(ungroupedParameter);
+            this.iteration.Element.Add(this.elementDef);
+
+            var vm = new ElementDefinitionsBrowserViewModel(this.iteration, this.session.Object, this.thingDialogNavigationService.Object, this.panelNavigationService.Object, this.dialogNavigationService.Object, null, null, null);
+            await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
+
+            var definitionRow = vm.ElementDefinitionRowViewModels.Single();
+
+            this.elementDef.Parameter.Remove(parameter);
+            this.elementDef.ParameterGroup.Remove(group);
+            this.elementDef.ParameterGroup.Remove(nestedGroup);
+            this.rev.SetValue(this.elementDef, 50);
+            this.messageBus.SendObjectChangeEvent(this.elementDef, EventKind.Updated);
+
+            Assert.That(definitionRow.ContainedRows.Any(x => x.Thing is ParameterGroup), Is.False);
+            Assert.That(definitionRow.ContainedRows.Count(x => x.Thing == ungroupedParameter), Is.EqualTo(1));
+            Assert.That(definitionRow.ContainedRows.Any(x => x.Thing == parameter), Is.False);
+
+            // later updates of the groups are still handled
+            var newGroup = new ParameterGroup(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "new" };
+            this.elementDef.ParameterGroup.Add(newGroup);
+            this.rev.SetValue(this.elementDef, 60);
+            this.messageBus.SendObjectChangeEvent(this.elementDef, EventKind.Updated);
+
+            Assert.That(definitionRow.ContainedRows.Single(x => x.Thing is ParameterGroup).Thing, Is.SameAs(newGroup));
         }
 
         [Test]
