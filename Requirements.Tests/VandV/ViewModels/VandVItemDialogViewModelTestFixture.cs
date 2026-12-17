@@ -398,6 +398,35 @@ namespace CDP4Requirements.Tests.ViewModels
         }
 
         [Test]
+        public void VerifyThatTickingClosedSurfacesTheCloseOutReasonError()
+        {
+            var vm = new VandVItemDialogViewModel(this.requirement, this.session.Object)
+            {
+                Method = "Test", Stage = "FAT", Acceptance = "Endurance >= 24h"
+            };
+
+            var raised = new List<string>();
+            vm.PropertyChanged += (_, args) => raised.Add(args.PropertyName);
+
+            vm.IsClosed = true;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(raised, Does.Contain(nameof(vm.CloseOutReason)), "the editor only re-queries the indexer when CloseOutReason itself notifies");
+                Assert.That(vm["CloseOutReason"], Does.Contain("closed out"));
+                Assert.That(((ICommand)vm.OkCommand).CanExecute(null), Is.False);
+            });
+
+            vm.CloseOutReason = "Superseded by VNV_REQ_2";
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(vm["CloseOutReason"], Is.Empty);
+                Assert.That(((ICommand)vm.OkCommand).CanExecute(null), Is.True);
+            });
+        }
+
+        [Test]
         public void VerifyThatEditModeLoadsTheExistingItem()
         {
             var item = new Requirement(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = "VNV_REQ_1_1", Name = "Verify endurance", Owner = this.domain };
