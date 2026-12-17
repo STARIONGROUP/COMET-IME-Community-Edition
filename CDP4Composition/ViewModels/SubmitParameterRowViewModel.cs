@@ -42,6 +42,21 @@ namespace CDP4Composition.ViewModels
         private bool isSelected;
 
         /// <summary>
+        /// Backing field for the <see cref="SwitchToComputed"/> property.
+        /// </summary>
+        private bool switchToComputed;
+
+        /// <summary>
+        /// Backing field for the <see cref="Switch"/> property.
+        /// </summary>
+        private string switchKind;
+
+        /// <summary>
+        /// The <see cref="ParameterSwitchKind"/> of the value set that is represented by the current row.
+        /// </summary>
+        private ParameterSwitchKind originalSwitchKind;
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="SubmitParameterRowViewModel"/> class.
         /// </summary>
         /// <param name="parameterValueSet">
@@ -63,7 +78,7 @@ namespace CDP4Composition.ViewModels
             this.FormulaValue = parameterValueSet.Formula[componentIndex];
             this.ComputedValue = parameterValueSet.Computed[componentIndex];
             this.ActualValue = parameterValueSet.ActualValue[componentIndex];
-            this.Switch = parameterValueSet.ValueSwitch.ToString();
+            this.SetSwitchKind(parameterValueSet.ValueSwitch);
             this.HasValidationError = validationResult != ValidationResultKind.Valid;
             this.IsSelected = !this.HasValidationError;
         }
@@ -90,7 +105,7 @@ namespace CDP4Composition.ViewModels
             this.FormulaValue = parameterOverrideValueSet.Formula[componentIndex];
             this.ComputedValue = parameterOverrideValueSet.Computed[componentIndex];
             this.ActualValue = parameterOverrideValueSet.ActualValue[componentIndex];
-            this.Switch = parameterOverrideValueSet.ValueSwitch.ToString();
+            this.SetSwitchKind(parameterOverrideValueSet.ValueSwitch);
             this.HasValidationError = validationResult != ValidationResultKind.Valid;
             this.IsSelected = !this.HasValidationError;
         }
@@ -117,7 +132,7 @@ namespace CDP4Composition.ViewModels
             this.FormulaValue = string.Empty;
             this.ComputedValue = parameterSubscriptionValueSet.Computed[componentIndex];
             this.ActualValue = parameterSubscriptionValueSet.ActualValue[componentIndex];
-            this.Switch = parameterSubscriptionValueSet.ValueSwitch.ToString();
+            this.SetSwitchKind(parameterSubscriptionValueSet.ValueSwitch);
             this.HasValidationError = validationResult != ValidationResultKind.Valid;
             this.IsSelected = !this.HasValidationError;
         }
@@ -165,7 +180,11 @@ namespace CDP4Composition.ViewModels
         /// <summary>
         /// Gets the string representation of the <see cref="ParameterSwitchKind"/>
         /// </summary>
-        public string Switch { get; private set; }
+        public string Switch
+        {
+            get { return this.switchKind; }
+            private set { this.RaiseAndSetIfChanged(ref this.switchKind, value); }
+        }
 
         /// <summary>
         /// Gets or sets a value indicating whether the current row is selected.
@@ -174,6 +193,33 @@ namespace CDP4Composition.ViewModels
         {
             get { return this.isSelected; }
             set { this.RaiseAndSetIfChanged(ref this.isSelected, value); }
+        }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the <see cref="ParameterSwitchKind"/> of the value set that is
+        /// represented by the current row is set to <see cref="ParameterSwitchKind.COMPUTED"/> when it is submitted.
+        /// </summary>
+        public bool SwitchToComputed
+        {
+            get { return this.switchToComputed; }
+
+            set
+            {
+                this.RaiseAndSetIfChanged(ref this.switchToComputed, value);
+                this.Switch = (value ? ParameterSwitchKind.COMPUTED : this.originalSwitchKind).ToString();
+            }
+        }
+
+        /// <summary>
+        /// Sets the <see cref="ParameterSwitchKind"/> that the value set of the current row is submitted with.
+        /// </summary>
+        /// <param name="valueSwitch">
+        /// The <see cref="ParameterSwitchKind"/> of the value set that is represented by the current row.
+        /// </param>
+        private void SetSwitchKind(ParameterSwitchKind valueSwitch)
+        {
+            this.originalSwitchKind = valueSwitch;
+            this.Switch = valueSwitch.ToString();
         }
     }
 }
