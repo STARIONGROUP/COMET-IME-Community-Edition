@@ -45,6 +45,7 @@ namespace CDP4Requirements.Tests.ViewModels
     using CDP4Common.Types;
 
     using CDP4Composition.DragDrop;
+    using CDP4Composition.Events;
     using CDP4Composition.Navigation;
     using CDP4Composition.Navigation.Interfaces;
 
@@ -542,6 +543,74 @@ namespace CDP4Requirements.Tests.ViewModels
                 x => x.GetSaveFileDialog(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()),
                 Times.Once,
                 "the standard Export button must trigger the VCD / VCRM workbook export");
+        }
+
+        [Test]
+        public async Task VerifyThatTheSelectedRowIsHighlightedInTheOtherPanels()
+        {
+            var requirement = this.AddRequirement("REQ-1", false);
+            var vnvItem = this.AddRequirement("VNV-1", true);
+            this.AddVerifiesRelationship(vnvItem, requirement);
+
+            var browser = this.CreateBrowser();
+            var requirementRow = browser.RequirementRows.Single();
+            var itemRow = requirementRow.ContainedRows.OfType<VandVItemRowViewModel>().Single();
+
+            browser.SelectedThing = requirementRow;
+            browser.PopulateContextMenu();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    browser.ContextMenu.Skip(browser.ContextMenu.Count - 2).Select(x => x.Header),
+                    Is.EqualTo(new[] { "Highlight in Other Panels", "Clear Highlighting" }),
+                    "the highlighting entries sit together at the end of the menu");
+
+                Assert.That(((ICommand)browser.HighlightInOtherPanelsCommand).CanExecute(null), Is.True);
+            });
+
+            var highlighted = new List<Thing>();
+
+            using (this.messageBus.Listen<HighlightEvent>(requirement).Subscribe(x => highlighted.Add(x.HighlightedThing)))
+            using (this.messageBus.Listen<HighlightEvent>(vnvItem).Subscribe(x => highlighted.Add(x.HighlightedThing)))
+            {
+                await browser.HighlightInOtherPanelsCommand.Execute();
+
+                Assert.That(highlighted, Is.Not.Empty.And.All.SameAs(requirement), "a requirement row highlights the requirement");
+
+                highlighted.Clear();
+                browser.SelectedThing = itemRow;
+
+                await browser.HighlightInOtherPanelsCommand.Execute();
+            }
+
+            Assert.That(highlighted, Is.Not.Empty.And.All.SameAs(vnvItem), "a V&V item row highlights the item");
+        }
+
+        [Test]
+        public void VerifyThatAHighlightedItemRowOpensTheBranchAboveIt()
+        {
+            var requirement = this.AddRequirement("REQ-1", false);
+            var vnvItem = this.AddRequirement("VNV-1", true);
+            this.AddVerifiesRelationship(vnvItem, requirement);
+
+            var browser = this.CreateBrowser();
+            var requirementRow = browser.RequirementRows.Single();
+            var itemRow = requirementRow.ContainedRows.OfType<VandVItemRowViewModel>().Single();
+
+            var specificationRow = browser.SpecificationRows.Single();
+            specificationRow.IsExpanded = false;
+            requirementRow.IsExpanded = false;
+
+            this.messageBus.SendMessage(new HighlightEvent(vnvItem), vnvItem);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(itemRow.IsHighlighted, Is.True);
+                Assert.That(requirementRow.IsExpanded, Is.True, "the requirement above the item is opened");
+                Assert.That(specificationRow.IsExpanded, Is.True, "and so is the specification above that");
+                Assert.That(browser.IsSelected, Is.False, "the register does not pull itself to the front on a highlight raised elsewhere");
+            });
         }
 
         private VandVBrowserViewModel CreateBrowser()

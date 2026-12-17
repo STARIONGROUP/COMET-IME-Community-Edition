@@ -458,6 +458,34 @@ namespace CDP4Requirements.ViewModels
         }
 
         /// <summary>
+        /// Expands this row and every row above it, including the <see cref="RequirementsGroup"/> rows it is displayed
+        /// under.
+        /// </summary>
+        /// <remarks>
+        /// A requirement row is owned by its <see cref="RequirementsSpecification"/> row but displayed under its group,
+        /// so the inherited walk over <see cref="ContainerViewModel"/> skips the groups and leaves a highlighted
+        /// requirement hidden in a collapsed one. The group rows are resolved through the specification row's cache,
+        /// walking out from the requirement's own group so nested groups are opened too.
+        /// </remarks>
+        public override void Reveal()
+        {
+            base.Reveal();
+
+            if (!(this.ContainerViewModel is RequirementsSpecificationRowViewModel specificationRow))
+            {
+                return;
+            }
+
+            for (var group = this.Thing.Group; group != null; group = group.Container as RequirementsGroup)
+            {
+                if (specificationRow.GroupCache.TryGetValue(group, out var groupRow))
+                {
+                    groupRow.IsExpanded = true;
+                }
+            }
+        }
+
+        /// <summary>
         /// Initializes the subscriptions
         /// </summary>
         protected override void InitializeSubscriptions()

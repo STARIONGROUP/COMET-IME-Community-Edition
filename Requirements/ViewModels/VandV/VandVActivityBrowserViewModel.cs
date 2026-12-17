@@ -42,6 +42,7 @@ namespace CDP4Requirements.ViewModels
 
     using CDP4Composition;
     using CDP4Composition.Events;
+    using CDP4Composition.Extensions;
     using CDP4Composition.Mvvm;
     using CDP4Composition.Mvvm.Types;
     using CDP4Composition.Navigation;
@@ -271,10 +272,6 @@ namespace CDP4Requirements.ViewModels
                 this.ContextMenu.Insert(
                     index++,
                     new ContextMenuItemViewModel("Apply Activity Result to its Items...", "", this.ApplyActivityCommand, MenuItemKind.Edit, ClassKind.Requirement));
-
-                this.ContextMenu.Insert(
-                    index++,
-                    new ContextMenuItemViewModel("Highlight its V&V Items in the Register", "", this.HighlightItemsCommand, MenuItemKind.Highlight, ClassKind.Requirement));
             }
 
             if (this.SelectedThing is VandVSpecificationRowViewModel)
@@ -283,6 +280,14 @@ namespace CDP4Requirements.ViewModels
                     index,
                     new ContextMenuItemViewModel("Export this Report...", "", this.ExportReportCommand, MenuItemKind.Export, ClassKind.RequirementsSpecification));
             }
+
+            if (this.SelectedThing is VandVActivityRowViewModel)
+            {
+                this.ContextMenu.Add(
+                    new ContextMenuItemViewModel("Highlight its V&V Items in the Register", "", this.HighlightItemsCommand, MenuItemKind.Highlight, ClassKind.Requirement));
+            }
+
+            this.AddHighlightMenuItems();
         }
 
         /// <summary>
@@ -674,13 +679,7 @@ namespace CDP4Requirements.ViewModels
                 return;
             }
 
-            this.CDPMessageBus.SendMessage(new CancelHighlightEvent());
-
-            foreach (var item in items)
-            {
-                this.CDPMessageBus.SendMessage(new HighlightEvent(item), item);
-                this.CDPMessageBus.SendMessage(new HighlightEvent(item), null);
-            }
+            this.CDPMessageBus.Highlight(items);
         }
 
         /// <summary>
