@@ -816,9 +816,7 @@ namespace CDP4ProductTree.ViewModels
 
             var usageRow = (ElementUsageRowViewModel)this.SelectedThing;
 
-            var confirmation = new GenericConfirmationDialogViewModel(
-                "Remove Usage from this Option",
-                $"Are you sure you want to remove the usage \"{usageRow.Thing.Name}\" and its child usages from the option \"{this.Thing.Name}\"?");
+            var confirmation = new ConfirmationDialogViewModel(usageRow.Thing, "Remove Usage from this Option", "Are you sure you want to remove the usage from this option?");
 
             if (this.DialogNavigationService.NavigateModal(confirmation)?.Result != true)
             {

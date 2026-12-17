@@ -659,7 +659,7 @@ namespace ProductTree.Tests
                                  && ((CDP4Common.DTO.ElementUsage)operation.ModifiedThing).ExcludeOption.Contains(this.option.Iid)))),
                 Times.Once);
 
-            this.dialogNavigationService.Verify(x => x.NavigateModal(It.IsAny<GenericConfirmationDialogViewModel>()), Times.Once);
+            this.dialogNavigationService.Verify(x => x.NavigateModal(It.IsAny<ConfirmationDialogViewModel>()), Times.Once);
 
             this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<IDialogViewModel>())).Returns(new BaseDialogResult(false));
             await vm.RemoveUsageFromOptionCommand.Execute();

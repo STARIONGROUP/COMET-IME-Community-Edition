@@ -10,7 +10,7 @@
              Width="400"
              mc:Ignorable="d"
              navigation:ExtendedDialogResultCloser.DialogResult="{Binding DialogResult}"
-             Title="Delete Item">
+             Title="{Binding Title, Mode=OneTime}">
     <dx:DXWindow.Resources>
     </dx:DXWindow.Resources>
     
@@ -18,7 +18,7 @@
                         Orientation="Vertical">
         <dxlc:LayoutItemLabel VerticalAlignment="Top" 
                               HorizontalAlignment="Center"
-                              Content="Are you sure you want to delete this item?"
+                              Content="{Binding Message, Mode=OneTime}"
                               FontSize="16"/>
         <dxlc:LayoutGroup VerticalAlignment="Bottom"
                           Margin="3"
