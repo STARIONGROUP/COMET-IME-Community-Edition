@@ -48,6 +48,7 @@ namespace CDP4ProductTree.ViewModels
     using CDP4Composition.PluginSettingService;
     using CDP4Composition.Services;
     using CDP4Composition.Utilities;
+    using CDP4Composition.ViewModels;
 
     using CDP4Dal;
     using CDP4Dal.Events;
@@ -423,7 +424,7 @@ namespace CDP4ProductTree.ViewModels
 
             this.RemoveUsageFromOptionCommand = ReactiveCommandCreator.CreateAsyncTask(
                 this.ExecuteRemoveUsageFromOption,
-                this.WhenAnyValue(x => x.SelectedThing).Select(row => row is ElementUsageRowViewModel usageRow && this.PermissionService.CanWrite(usageRow.Thing)));
+                this.WhenAnyValue(x => x.SelectedThing).Select(this.CanRemoveUsageFromOption));
         }
 
         /// <summary>
@@ -808,7 +809,18 @@ namespace CDP4ProductTree.ViewModels
         /// </summary>
         private async Task ExecuteRemoveUsageFromOption()
         {
-            if (this.SelectedThing is not ElementUsageRowViewModel usageRow)
+            if (!this.CanRemoveUsageFromOption(this.SelectedThing))
+            {
+                return;
+            }
+
+            var usageRow = (ElementUsageRowViewModel)this.SelectedThing;
+
+            var confirmation = new GenericConfirmationDialogViewModel(
+                "Remove Usage from this Option",
+                $"Are you sure you want to remove the usage \"{usageRow.Thing.Name}\" and its child usages from the option \"{this.Thing.Name}\"?");
+
+            if (this.DialogNavigationService.NavigateModal(confirmation)?.Result != true)
             {
                 return;
             }
@@ -820,6 +832,16 @@ namespace CDP4ProductTree.ViewModels
 
             await this.DalWrite(transaction);
         }
+
+        /// <summary>
+        /// Checks whether the <see cref="RemoveUsageFromOptionCommand"/> can be executed for a row
+        /// </summary>
+        /// <param name="row">The row to check</param>
+        /// <returns>True if the row is a writable <see cref="ElementUsage"/> not already excluded from the current <see cref="Option"/></returns>
+        private bool CanRemoveUsageFromOption(IRowViewModelBase<Thing> row) =>
+            row is ElementUsageRowViewModel usageRow
+            && !usageRow.Thing.ExcludeOption.Contains(this.Thing)
+            && this.PermissionService.CanWrite(usageRow.Thing);
 
         /// <summary>
         /// Execute the <see cref="ToggleUsageNamesCommand"/>
