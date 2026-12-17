@@ -424,6 +424,11 @@ namespace CDP4Requirements.ViewModels
                         this.RaisePropertyChanged(nameof(this.Stage));
                     }));
 
+            this.Subscriptions.Add(
+                this.WhenAnyValue(x => x.IsClosed)
+                    .Skip(1)
+                    .Subscribe(_ => this.RaisePropertyChanged(nameof(this.CloseOutReason))));
+
             var hasSelectedStep = this.WhenAnyValue(x => x.SelectedStep).Select(step => step != null);
 
             this.AddStepCommand = ReactiveCommandCreator.Create(this.ExecuteAddStep);
@@ -1019,7 +1024,7 @@ namespace CDP4Requirements.ViewModels
                     case nameof(this.CloseOutReason):
                         return this.IsClosed && string.IsNullOrWhiteSpace(this.CloseOutReason)
                             ? "A closed item must state why it was closed out."
-                            : null;
+                            : string.Empty;
 
                     case nameof(this.ShortName):
                         if (string.IsNullOrWhiteSpace(this.ShortName))
