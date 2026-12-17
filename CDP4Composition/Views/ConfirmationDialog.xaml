@@ -6,20 +6,22 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:dxlc="http://schemas.devexpress.com/winfx/2008/xaml/layoutcontrol"
              xmlns:navigation="clr-namespace:CDP4Composition.Navigation"
-             Height="200"
+             Height="230"
              Width="400"
              mc:Ignorable="d"
              navigation:ExtendedDialogResultCloser.DialogResult="{Binding DialogResult}"
-             Title="Delete Item">
+             Title="{Binding Title, Mode=OneTime}">
     <dx:DXWindow.Resources>
     </dx:DXWindow.Resources>
     
     <dxlc:LayoutControl View="Group"
                         Orientation="Vertical">
-        <dxlc:LayoutItemLabel VerticalAlignment="Top" 
-                              HorizontalAlignment="Center"
-                              Content="Are you sure you want to delete this item?"
-                              FontSize="16"/>
+        <dxlc:LayoutItem VerticalAlignment="Top">
+            <TextBlock Text="{Binding Message, Mode=OneTime}"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"
+                       FontSize="16"/>
+        </dxlc:LayoutItem>
         <dxlc:LayoutGroup VerticalAlignment="Bottom"
                           Margin="3"
                           Height="100"

@@ -48,6 +48,7 @@ namespace CDP4ProductTree.ViewModels
     using CDP4Composition.PluginSettingService;
     using CDP4Composition.Services;
     using CDP4Composition.Utilities;
+    using CDP4Composition.ViewModels;
 
     using CDP4Dal;
     using CDP4Dal.Events;
@@ -289,6 +290,11 @@ namespace CDP4ProductTree.ViewModels
         public ReactiveCommand<Unit, Unit> CreateOverrideCommand { get; private set; }
 
         /// <summary>
+        /// Gets the <see cref="ReactiveCommand"/> to exclude the selected <see cref="ElementUsage"/> from the current <see cref="Option"/>
+        /// </summary>
+        public ReactiveCommand<Unit, Unit> RemoveUsageFromOptionCommand { get; private set; }
+
+        /// <summary>
         /// Gets the Top <see cref="ElementDefinition"/> for this <see cref="Option"/>
         /// </summary>
         /// <remarks>
@@ -415,6 +421,10 @@ namespace CDP4ProductTree.ViewModels
             this.CreateOverrideCommand = ReactiveCommandCreator.CreateAsyncTask(this.ExecuteCreateParameterOverride, this.WhenAnyValue(vm => vm.CanCreateOverride));
 
             this.ToggleUsageNamesCommand = ReactiveCommandCreator.Create(this.ToggleDisplayShortNamesOn);
+
+            this.RemoveUsageFromOptionCommand = ReactiveCommandCreator.CreateAsyncTask(
+                this.ExecuteRemoveUsageFromOption,
+                this.WhenAnyValue(x => x.SelectedThing).Select(this.CanRemoveUsageFromOption));
         }
 
         /// <summary>
@@ -515,6 +525,8 @@ namespace CDP4ProductTree.ViewModels
                 {
                     this.ContextMenu.Insert(0, editMenu);
                 }
+
+                this.ContextMenu.Add(new ContextMenuItemViewModel("Remove Usage from this Option", "", this.RemoveUsageFromOptionCommand, MenuItemKind.Delete, ClassKind.ElementUsage));
             }
 
             if (this.SelectedThing is ParameterGroupRowViewModel parameterGroupRow)
@@ -796,6 +808,43 @@ namespace CDP4ProductTree.ViewModels
                 await this.DalWrite(transaction);
             }
         }
+
+        /// <summary>
+        /// Execute the <see cref="RemoveUsageFromOptionCommand"/>
+        /// </summary>
+        private async Task ExecuteRemoveUsageFromOption()
+        {
+            if (!this.CanRemoveUsageFromOption(this.SelectedThing))
+            {
+                return;
+            }
+
+            var usageRow = (ElementUsageRowViewModel)this.SelectedThing;
+
+            var confirmation = new ConfirmationDialogViewModel(usageRow.Thing, "Remove Usage from this Option", "Are you sure you want to remove the usage from this option?");
+
+            if (this.DialogNavigationService.NavigateModal(confirmation)?.Result != true)
+            {
+                return;
+            }
+
+            var transaction = new ThingTransaction(TransactionContextResolver.ResolveContext(usageRow.Thing));
+            var clone = usageRow.Thing.Clone(false);
+            clone.ExcludeOption.Add(this.Thing);
+            transaction.CreateOrUpdate(clone);
+
+            await this.DalWrite(transaction);
+        }
+
+        /// <summary>
+        /// Checks whether the <see cref="RemoveUsageFromOptionCommand"/> can be executed for a row
+        /// </summary>
+        /// <param name="row">The row to check</param>
+        /// <returns>True if the row is a writable <see cref="ElementUsage"/> not already excluded from the current <see cref="Option"/></returns>
+        private bool CanRemoveUsageFromOption(IRowViewModelBase<Thing> row) =>
+            row is ElementUsageRowViewModel usageRow
+            && !usageRow.Thing.ExcludeOption.Contains(this.Thing)
+            && this.PermissionService.CanWrite(usageRow.Thing);
 
         /// <summary>
         /// Execute the <see cref="ToggleUsageNamesCommand"/>
