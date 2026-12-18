@@ -351,7 +351,7 @@ namespace CDP4ProductTree.ViewModels
         {
             if (dropInfo.Payload is ElementUsage elementUsage)
             {
-                dropInfo.Effects = ElementUsageDropValidator.GetDropEffect(elementUsage, this.Thing, this.PermissionService);
+                dropInfo.Effects = ElementUsageDropValidator.GetDropEffect(elementUsage, this.Thing, this.PermissionService, dropInfo.KeyStates);
                 return;
             }
 
@@ -385,21 +385,26 @@ namespace CDP4ProductTree.ViewModels
         }
 
         /// <summary>
-        /// Handle the drop of an <see cref="ElementUsage"/> by moving it into this <see cref="ElementDefinition"/>,
-        /// preserving its name, short-name, owner and contained <see cref="ParameterOverride"/>s.
+        /// Handle the drop of an <see cref="ElementUsage"/> by moving it into this <see cref="ElementDefinition"/>, preserving its name, short-name,
+        /// owner and contained <see cref="ParameterOverride"/>s, or by copying it there when <see cref="DragDropEffects.Copy"/> applies.
         /// </summary>
         /// <param name="dropInfo">The <see cref="IDropInfo"/> containing the payload</param>
         /// <param name="elementUsage">The <see cref="ElementUsage"/></param>
         private async Task Drop(IDropInfo dropInfo, ElementUsage elementUsage)
         {
-            if (dropInfo.Effects != DragDropEffects.Move)
-            {
-                return;
-            }
-
             try
             {
-                await this.ThingCreator.MoveElementUsage(elementUsage, this.Thing, this.Session);
+                var excludedOptions = (this.TopContainerViewModel as ProductTreeViewModel)?.GetExcludedOptionsForDrop(elementUsage);
+
+                switch (dropInfo.Effects)
+                {
+                    case DragDropEffects.Move:
+                        await this.ThingCreator.MoveElementUsage(elementUsage, this.Thing, this.Session, excludedOptions);
+                        break;
+                    case DragDropEffects.Copy:
+                        await this.ThingCreator.CopyElementUsage(elementUsage, this.Thing, this.Session, excludedOptions);
+                        break;
+                }
             }
             catch (Exception ex)
             {

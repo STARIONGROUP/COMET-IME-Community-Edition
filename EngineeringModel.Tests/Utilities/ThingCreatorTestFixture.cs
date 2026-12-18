@@ -247,7 +247,63 @@ namespace CDP4EngineeringModel.Tests.Utilities
             await this.thingCreator.MoveElementUsage(elementUsage, targetDefinition, this.session.Object);
 
             this.session.Verify(x => x.Write(It.IsAny<OperationContainer>()));
+
+            var keptOption = new Option(Guid.NewGuid(), this.cache, null);
+            var newOption = new Option(Guid.NewGuid(), this.cache, null);
+            elementUsage.ExcludeOption.Add(keptOption);
+            OperationContainer writtenContainer = null;
+            this.session.Setup(x => x.Write(It.IsAny<OperationContainer>())).Callback<OperationContainer>(x => writtenContainer = x).Returns(Task.CompletedTask);
+
+            await this.thingCreator.MoveElementUsage(elementUsage, targetDefinition, this.session.Object, null);
+            Assert.That(WrittenUsage(writtenContainer).ExcludeOption, Is.EquivalentTo(new[] { keptOption.Iid }));
+
+            await this.thingCreator.MoveElementUsage(elementUsage, targetDefinition, this.session.Object, new[] { newOption });
+            Assert.That(WrittenUsage(writtenContainer).ExcludeOption, Is.EquivalentTo(new[] { newOption.Iid }));
+            Assert.That(elementUsage.ExcludeOption, Is.EquivalentTo(new[] { keptOption }));
         }
+
+        [Test]
+        public async Task VerifyCopyElementUsage()
+        {
+            var elementUsage = this.SetupElementUsageToRelocate(out var targetDefinition);
+            var category = new Category(Guid.NewGuid(), this.cache, null);
+            var keptOption = new Option(Guid.NewGuid(), this.cache, null);
+            var newOption = new Option(Guid.NewGuid(), this.cache, null);
+            elementUsage.Category.Add(category);
+            elementUsage.ExcludeOption.Add(keptOption);
+            elementUsage.InterfaceEnd = InterfaceEndKind.INPUT;
+
+            OperationContainer writtenContainer = null;
+            this.session.Setup(x => x.Write(It.IsAny<OperationContainer>())).Callback<OperationContainer>(x => writtenContainer = x).Returns(Task.CompletedTask);
+
+            await this.thingCreator.CopyElementUsage(elementUsage, targetDefinition, this.session.Object, null);
+
+            var copy = WrittenUsage(writtenContainer);
+            var container = writtenContainer.Operations.Select(x => x.ModifiedThing).OfType<CDP4Common.DTO.ElementDefinition>().Single();
+
+            Assert.That(copy.Iid, Is.Not.EqualTo(elementUsage.Iid));
+            Assert.That(copy.Name, Is.EqualTo(elementUsage.Name));
+            Assert.That(copy.ShortName, Is.EqualTo(elementUsage.ShortName));
+            Assert.That(copy.Owner, Is.EqualTo(elementUsage.Owner.Iid));
+            Assert.That(copy.ElementDefinition, Is.EqualTo(elementUsage.ElementDefinition.Iid));
+            Assert.That(copy.InterfaceEnd, Is.EqualTo(InterfaceEndKind.INPUT));
+            Assert.That(copy.Category, Is.EquivalentTo(new[] { category.Iid }));
+            Assert.That(copy.ExcludeOption, Is.EquivalentTo(new[] { keptOption.Iid }));
+            Assert.That(copy.ParameterOverride, Is.Empty);
+            Assert.That(container.Iid, Is.EqualTo(targetDefinition.Iid));
+            Assert.That(container.ContainedElement, Does.Contain(copy.Iid));
+
+            await this.thingCreator.CopyElementUsage(elementUsage, targetDefinition, this.session.Object, new[] { newOption });
+            Assert.That(WrittenUsage(writtenContainer).ExcludeOption, Is.EquivalentTo(new[] { newOption.Iid }));
+
+            Assert.ThrowsAsync<ArgumentNullException>(async () => await this.thingCreator.CopyElementUsage(null, targetDefinition, this.session.Object, null));
+            Assert.ThrowsAsync<ArgumentNullException>(async () => await this.thingCreator.CopyElementUsage(elementUsage, null, this.session.Object, null));
+            Assert.ThrowsAsync<ArgumentNullException>(async () => await this.thingCreator.CopyElementUsage(elementUsage, targetDefinition, null, null));
+            Assert.ThrowsAsync<Exception>(async () => await this.thingCreator.CopyElementUsage(elementUsage, targetDefinition, this.sessionThatThrowsException.Object, null));
+        }
+
+        private static CDP4Common.DTO.ElementUsage WrittenUsage(OperationContainer operationContainer) =>
+            operationContainer.Operations.Select(x => x.ModifiedThing).OfType<CDP4Common.DTO.ElementUsage>().Single();
 
         [Test]
         public void VerifyThatArgumentNullExceptionsAreThrownOnMoveElementUsage()

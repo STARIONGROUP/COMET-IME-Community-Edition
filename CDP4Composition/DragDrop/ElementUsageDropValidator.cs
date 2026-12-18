@@ -47,8 +47,22 @@ namespace CDP4Composition.DragDrop
         /// <param name="targetElementDefinition">The <see cref="ElementDefinition"/> that is the drop target.</param>
         /// <param name="permissionService">The <see cref="IPermissionService"/> used to check write permission.</param>
         /// <returns>The resulting <see cref="DragDropEffects"/>.</returns>
-        public static DragDropEffects GetDropEffect(ElementUsage elementUsage, ElementDefinition targetElementDefinition, IPermissionService permissionService)
+        public static DragDropEffects GetDropEffect(ElementUsage elementUsage, ElementDefinition targetElementDefinition, IPermissionService permissionService) =>
+            GetDropEffect(elementUsage, targetElementDefinition, permissionService, DragDropKeyStates.None);
+
+        /// <summary>
+        /// Computes the <see cref="DragDropEffects"/> for dropping an <see cref="ElementUsage"/> onto an <see cref="ElementDefinition"/>:
+        /// a copy when the Ctrl key is held, otherwise a move (re-parent).
+        /// </summary>
+        /// <param name="elementUsage">The <see cref="ElementUsage"/> being dragged.</param>
+        /// <param name="targetElementDefinition">The <see cref="ElementDefinition"/> that is the drop target.</param>
+        /// <param name="permissionService">The <see cref="IPermissionService"/> used to check write permission.</param>
+        /// <param name="keyStates">The <see cref="DragDropKeyStates"/> of the drag operation.</param>
+        /// <returns>The resulting <see cref="DragDropEffects"/>.</returns>
+        public static DragDropEffects GetDropEffect(ElementUsage elementUsage, ElementDefinition targetElementDefinition, IPermissionService permissionService, DragDropKeyStates keyStates)
         {
+            var isCopy = keyStates.HasFlag(DragDropKeyStates.ControlKey);
+
             if (elementUsage == null || targetElementDefinition == null)
             {
                 return DragDropEffects.None;
@@ -70,6 +84,11 @@ namespace CDP4Composition.DragDrop
             if (elementUsage.ElementDefinition.HasUsageOf(targetElementDefinition))
             {
                 return DragDropEffects.None;
+            }
+
+            if (isCopy)
+            {
+                return DragDropEffects.Copy;
             }
 
             // a move onto the usage's current container would be a no-op

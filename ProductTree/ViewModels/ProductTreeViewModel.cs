@@ -391,6 +391,19 @@ namespace CDP4ProductTree.ViewModels
                 : ((Iteration)this.Thing.Container).Option.Where(x => x != this.Thing).ToList();
 
         /// <summary>
+        /// Gets the <see cref="Option"/>s an <see cref="ElementUsage"/> moved or copied by a drop is excluded from
+        /// </summary>
+        /// <param name="elementUsage">The dropped <see cref="ElementUsage"/></param>
+        /// <returns>
+        /// When <see cref="DropElementDefinitionToAllOptions"/> is set, the current exclusions of <paramref name="elementUsage"/> without the current <see cref="Option"/>;
+        /// otherwise every <see cref="Option"/> except the current one
+        /// </returns>
+        public IEnumerable<Option> GetExcludedOptionsForDrop(ElementUsage elementUsage) =>
+            this.DropElementDefinitionToAllOptions
+                ? elementUsage.ExcludeOption.Where(x => x != this.Thing).ToList()
+                : this.GetExcludedOptionsForDrop();
+
+        /// <summary>
         /// Initialize the <see cref="ReactiveCommandCreator"/>
         /// </summary>
         protected override void InitializeCommands()

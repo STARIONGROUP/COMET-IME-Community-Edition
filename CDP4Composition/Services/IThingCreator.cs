@@ -121,6 +121,40 @@ namespace CDP4Composition.Services
         Task MoveElementUsage(ElementUsage elementUsage, ElementDefinition targetElementDefinition, ISession session);
 
         /// <summary>
+        /// Moves an existing <see cref="ElementUsage"/> into another <see cref="ElementDefinition"/> and sets the <see cref="Option"/>s it is excluded from.
+        /// </summary>
+        /// <param name="elementUsage">
+        /// The <see cref="ElementUsage"/> that is to be moved.
+        /// </param>
+        /// <param name="targetElementDefinition">
+        /// The <see cref="ElementDefinition"/> that becomes the new container of the <see cref="ElementUsage"/>.
+        /// </param>
+        /// <param name="session">
+        /// The <see cref="ISession"/> in which the move is performed.
+        /// </param>
+        /// <param name="excludedOptions">
+        /// The <see cref="Option"/>s the moved <see cref="ElementUsage"/> is excluded from, or <c>null</c> to keep its current exclusions.
+        /// </param>
+        Task MoveElementUsage(ElementUsage elementUsage, ElementDefinition targetElementDefinition, ISession session, IEnumerable<Option> excludedOptions);
+
+        /// <summary>
+        /// Creates a copy of an existing <see cref="ElementUsage"/> in an <see cref="ElementDefinition"/>, without its contained <see cref="ParameterOverride"/>s.
+        /// </summary>
+        /// <param name="elementUsage">
+        /// The <see cref="ElementUsage"/> that is to be copied.
+        /// </param>
+        /// <param name="targetElementDefinition">
+        /// The <see cref="ElementDefinition"/> that contains the copy.
+        /// </param>
+        /// <param name="session">
+        /// The <see cref="ISession"/> in which the copy is created.
+        /// </param>
+        /// <param name="excludedOptions">
+        /// The <see cref="Option"/>s the copy is excluded from, or <c>null</c> to take over the exclusions of <paramref name="elementUsage"/>.
+        /// </param>
+        Task CopyElementUsage(ElementUsage elementUsage, ElementDefinition targetElementDefinition, ISession session, IEnumerable<Option> excludedOptions);
+
+        /// <summary>
         /// Method for creating a <see cref="BinaryRelationship"/> for requirement verification between a <see cref="ParameterOrOverrideBase"/> and a <see cref="RelationalExpression"/>.
         /// </summary>
         /// <param name="session">The <see cref="Session"/> for which the <see cref="BinaryRelationship"/> will be created</param>

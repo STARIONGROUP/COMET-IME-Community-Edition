@@ -307,7 +307,26 @@ namespace CDP4Composition.Services
         /// <param name="session">
         /// The <see cref="ISession"/> in which the move is performed.
         /// </param>
-        public async Task MoveElementUsage(ElementUsage elementUsage, ElementDefinition targetElementDefinition, ISession session)
+        public Task MoveElementUsage(ElementUsage elementUsage, ElementDefinition targetElementDefinition, ISession session) =>
+            this.MoveElementUsage(elementUsage, targetElementDefinition, session, null);
+
+        /// <summary>
+        /// Moves an existing <see cref="ElementUsage"/> into another <see cref="ElementDefinition"/> and sets the <see cref="Option"/>s it is excluded from.
+        /// </summary>
+        /// <param name="elementUsage">
+        /// The <see cref="ElementUsage"/> that is to be moved.
+        /// </param>
+        /// <param name="targetElementDefinition">
+        /// The <see cref="ElementDefinition"/> that becomes the new container of the <see cref="ElementUsage"/>.
+        /// </param>
+        /// <param name="session">
+        /// The <see cref="ISession"/> in which the move is performed.
+        /// </param>
+        /// <param name="excludedOptions">
+        /// The <see cref="Option"/>s the moved <see cref="ElementUsage"/> is excluded from, or <c>null</c> to keep its current exclusions.
+        /// </param>
+        /// <exception cref="ArgumentNullException">When <paramref name="elementUsage"/>, <paramref name="targetElementDefinition"/> or <paramref name="session"/> is <c>null</c>.</exception>
+        public async Task MoveElementUsage(ElementUsage elementUsage, ElementDefinition targetElementDefinition, ISession session, IEnumerable<Option> excludedOptions)
         {
             if (elementUsage == null)
             {
@@ -329,6 +348,12 @@ namespace CDP4Composition.Services
             var transaction = new ThingTransaction(transactionContext);
 
             var usageClone = elementUsage.Clone(false);
+
+            if (excludedOptions != null)
+            {
+                usageClone.ExcludeOption = excludedOptions.ToList();
+            }
+
             transaction.CreateOrUpdate(usageClone);
 
             var elementDefinitionClone = targetElementDefinition.Clone(false);
@@ -342,6 +367,68 @@ namespace CDP4Composition.Services
             catch (Exception ex)
             {
                 logger.Error(ex, "The ElementUsage could not be moved");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Creates a copy of an existing <see cref="ElementUsage"/> in an <see cref="ElementDefinition"/>, without its contained <see cref="ParameterOverride"/>s.
+        /// </summary>
+        /// <param name="elementUsage">
+        /// The <see cref="ElementUsage"/> that is to be copied.
+        /// </param>
+        /// <param name="targetElementDefinition">
+        /// The <see cref="ElementDefinition"/> that contains the copy.
+        /// </param>
+        /// <param name="session">
+        /// The <see cref="ISession"/> in which the copy is created.
+        /// </param>
+        /// <param name="excludedOptions">
+        /// The <see cref="Option"/>s the copy is excluded from, or <c>null</c> to take over the exclusions of <paramref name="elementUsage"/>.
+        /// </param>
+        /// <exception cref="ArgumentNullException">When <paramref name="elementUsage"/>, <paramref name="targetElementDefinition"/> or <paramref name="session"/> is <c>null</c>.</exception>
+        public async Task CopyElementUsage(ElementUsage elementUsage, ElementDefinition targetElementDefinition, ISession session, IEnumerable<Option> excludedOptions)
+        {
+            if (elementUsage == null)
+            {
+                throw new ArgumentNullException(nameof(elementUsage), "The elementUsage must not be null");
+            }
+
+            if (targetElementDefinition == null)
+            {
+                throw new ArgumentNullException(nameof(targetElementDefinition), "The targetElementDefinition must not be null");
+            }
+
+            if (session == null)
+            {
+                throw new ArgumentNullException(nameof(session), "The session may not be null");
+            }
+
+            var copy = new ElementUsage
+            {
+                Name = elementUsage.Name,
+                ShortName = elementUsage.ShortName,
+                Owner = elementUsage.Owner,
+                ElementDefinition = elementUsage.ElementDefinition,
+                InterfaceEnd = elementUsage.InterfaceEnd
+            };
+
+            copy.Category.AddRange(elementUsage.Category);
+            copy.ExcludeOption.AddRange(excludedOptions ?? elementUsage.ExcludeOption);
+
+            var clone = targetElementDefinition.Clone(false);
+            clone.ContainedElement.Add(copy);
+
+            var transaction = new ThingTransaction(TransactionContextResolver.ResolveContext(targetElementDefinition), clone);
+            transaction.Create(copy);
+
+            try
+            {
+                await session.Write(transaction.FinalizeTransaction());
+            }
+            catch (Exception ex)
+            {
+                logger.Error(ex, "The ElementUsage could not be copied");
                 throw;
             }
         }

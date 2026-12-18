@@ -135,6 +135,21 @@ namespace CDP4Composition.Tests.DragDrop
         }
 
         [Test]
+        public void VerifyGetDropEffectWithKeyStates()
+        {
+            const DragDropKeyStates ctrl = DragDropKeyStates.LeftMouseButton | DragDropKeyStates.ControlKey;
+
+            Assert.That(ElementUsageDropValidator.GetDropEffect(this.elementUsage, this.targetDefinition, this.permissionService.Object, DragDropKeyStates.LeftMouseButton), Is.EqualTo(DragDropEffects.Move));
+            Assert.That(ElementUsageDropValidator.GetDropEffect(this.elementUsage, this.targetDefinition, this.permissionService.Object, ctrl), Is.EqualTo(DragDropEffects.Copy));
+            Assert.That(ElementUsageDropValidator.GetDropEffect(this.elementUsage, this.sourceDefinition, this.permissionService.Object, ctrl), Is.EqualTo(DragDropEffects.Copy));
+            Assert.That(ElementUsageDropValidator.GetDropEffect(this.elementUsage, this.referencedDefinition, this.permissionService.Object, ctrl), Is.EqualTo(DragDropEffects.None));
+            Assert.That(ElementUsageDropValidator.GetDropEffect(null, this.targetDefinition, this.permissionService.Object, ctrl), Is.EqualTo(DragDropEffects.None));
+
+            this.permissionService.Setup(x => x.CanWrite(It.IsAny<ClassKind>(), It.IsAny<Thing>())).Returns(false);
+            Assert.That(ElementUsageDropValidator.GetDropEffect(this.elementUsage, this.targetDefinition, this.permissionService.Object, ctrl), Is.EqualTo(DragDropEffects.None));
+        }
+
+        [Test]
         public void VerifyThatNullArgumentsReturnNone()
         {
             Assert.That(ElementUsageDropValidator.GetDropEffect(null, this.targetDefinition, this.permissionService.Object), Is.EqualTo(DragDropEffects.None));

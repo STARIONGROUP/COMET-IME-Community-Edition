@@ -548,6 +548,10 @@ namespace ProductTree.Tests.ProductTreeRows
             vm.DragOver(dropinfo.Object);
 
             Assert.AreEqual(DragDropEffects.Move, dropinfo.Object.Effects);
+
+            dropinfo.Setup(x => x.KeyStates).Returns(DragDropKeyStates.LeftMouseButton | DragDropKeyStates.ControlKey);
+            vm.DragOver(dropinfo.Object);
+            Assert.AreEqual(DragDropEffects.Copy, dropinfo.Object.Effects);
         }
 
         [Test]
@@ -562,7 +566,25 @@ namespace ProductTree.Tests.ProductTreeRows
 
             await vm.Drop(dropinfo.Object);
 
-            this.thingCreator.Verify(x => x.MoveElementUsage(this.elementUsage7, this.elementDef2, this.session.Object));
+            this.thingCreator.Verify(x => x.MoveElementUsage(this.elementUsage7, this.elementDef2, this.session.Object, null), Times.Once);
+
+            var otherOption = new Option(Guid.NewGuid(), this.cache, this.uri);
+            this.iteration.Option.Add(otherOption);
+            this.elementUsage7.ExcludeOption.Add(this.option);
+
+            var productTree = new ProductTreeViewModel(this.option, this.session.Object, null, null, null, null);
+            var rowInProductTree = new ElementUsageRowViewModel(this.elementUsage, this.option, this.session.Object, productTree);
+
+            await rowInProductTree.Drop(dropinfo.Object);
+            this.thingCreator.Verify(x => x.MoveElementUsage(this.elementUsage7, this.elementDef2, this.session.Object, It.Is<IEnumerable<Option>>(options => options != null && !options.Any())), Times.Once);
+
+            productTree.DropElementDefinitionToAllOptions = false;
+            await rowInProductTree.Drop(dropinfo.Object);
+            this.thingCreator.Verify(x => x.MoveElementUsage(this.elementUsage7, this.elementDef2, this.session.Object, It.Is<IEnumerable<Option>>(options => options != null && options.SequenceEqual(new[] { otherOption }))), Times.Once);
+
+            dropinfo.Setup(x => x.Effects).Returns(DragDropEffects.Copy);
+            await rowInProductTree.Drop(dropinfo.Object);
+            this.thingCreator.Verify(x => x.CopyElementUsage(this.elementUsage7, this.elementDef2, this.session.Object, It.Is<IEnumerable<Option>>(options => options != null && options.SequenceEqual(new[] { otherOption }))), Times.Once);
         }
 
         [Test]

@@ -209,6 +209,18 @@ namespace ProductTree.Tests
 
             vm.DropElementDefinitionToAllOptions = false;
             Assert.That(vm.GetExcludedOptionsForDrop(), Is.EquivalentTo(new[] { otherOption }));
+
+            var thirdOption = new Option(Guid.NewGuid(), this.assembler.Cache, this.uri);
+            this.iteration.Option.Add(thirdOption);
+            var usage = new ElementUsage(Guid.NewGuid(), this.assembler.Cache, this.uri);
+            usage.ExcludeOption.Add(this.option);
+            usage.ExcludeOption.Add(thirdOption);
+
+            Assert.That(vm.GetExcludedOptionsForDrop(usage), Is.EquivalentTo(new[] { otherOption, thirdOption }));
+
+            vm.DropElementDefinitionToAllOptions = true;
+            Assert.That(vm.GetExcludedOptionsForDrop(usage), Is.EquivalentTo(new[] { thirdOption }));
+            Assert.That(usage.ExcludeOption, Is.EquivalentTo(new[] { this.option, thirdOption }));
         }
 
         [Test]

@@ -203,7 +203,7 @@
                       VerticalAlignment="Center"
                       FontSize="10"
                       Content="Add Element Definition To All Options"
-                      ToolTip="When unticked, a dropped Element Definition is used in the current Option only and excluded from all other Options."
+                      ToolTip="When unticked, a dropped Element Definition, or a moved or copied (Ctrl) Element Usage, is used in the current Option only and excluded from all other Options. When ticked, a dropped Element Definition is used in all Options, and a moved or copied Element Usage keeps its other Options and is added to the current one."
                       IsEnabled="{Binding IsDropElementDefinitionToAllOptionsEnabled, Mode=OneWay}"
                       IsChecked="{Binding DropElementDefinitionToAllOptions,
                           Mode=TwoWay,
