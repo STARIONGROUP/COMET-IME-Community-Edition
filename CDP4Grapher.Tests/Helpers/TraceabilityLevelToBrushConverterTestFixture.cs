@@ -53,6 +53,11 @@ namespace CDP4Grapher.Tests.Helpers
                 Assert.That(down, Is.Not.EqualTo(up));
                 Assert.That(root, Is.Not.EqualTo(up));
 
+                // frozen, so the shared brushes are readable from whichever thread exports or renders them
+                Assert.That(((Brush)root).IsFrozen, Is.True);
+                Assert.That(((Brush)down).IsFrozen, Is.True);
+                Assert.That(((Brush)up).IsFrozen, Is.True);
+
                 // every level of a cone keeps the colour of that cone
                 Assert.That(converter.Convert(1, typeof(Brush), null, CultureInfo.InvariantCulture), Is.EqualTo(down));
                 Assert.That(converter.Convert(-1, typeof(Brush), null, CultureInfo.InvariantCulture), Is.EqualTo(up));
