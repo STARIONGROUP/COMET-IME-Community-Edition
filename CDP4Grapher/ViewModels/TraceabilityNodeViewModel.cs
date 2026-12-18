@@ -87,6 +87,33 @@ namespace CDP4Grapher.ViewModels
             }
 
             this.ToolTip = string.Join("\n", lines);
+
+            this.HiddenIncomingRelationshipCount = node.HiddenIncomingRelationshipCount;
+            this.HiddenOutgoingRelationshipCount = node.HiddenOutgoingRelationshipCount;
+            this.HiddenRelationshipsToolTip = BuildHiddenRelationshipsToolTip(this.HiddenIncomingRelationshipCount, this.HiddenOutgoingRelationshipCount);
+        }
+
+        /// <summary>
+        /// Builds the tool tip of the indicators that mark the relationships the diagram leaves out
+        /// </summary>
+        /// <param name="hiddenIncomingRelationshipCount">The number of undepicted relationships on the target side</param>
+        /// <param name="hiddenOutgoingRelationshipCount">The number of undepicted relationships on the source side</param>
+        /// <returns>The tool tip, or null when the diagram leaves nothing out</returns>
+        private static string BuildHiddenRelationshipsToolTip(int hiddenIncomingRelationshipCount, int hiddenOutgoingRelationshipCount)
+        {
+            var lines = new List<string>();
+
+            if (hiddenIncomingRelationshipCount > 0)
+            {
+                lines.Add($"▲ {hiddenIncomingRelationshipCount} relationship(s) arriving at this thing are not shown");
+            }
+
+            if (hiddenOutgoingRelationshipCount > 0)
+            {
+                lines.Add($"▼ {hiddenOutgoingRelationshipCount} relationship(s) leaving this thing are not shown");
+            }
+
+            return lines.Count == 0 ? null : string.Join("\n", lines);
         }
 
         /// <summary>
@@ -185,5 +212,32 @@ namespace CDP4Grapher.ViewModels
         /// when it has one
         /// </summary>
         public string ToolTip { get; }
+
+        /// <summary>
+        /// Gets the number of relationships arriving at the <see cref="Thing"/> that the diagram leaves out
+        /// </summary>
+        public int HiddenIncomingRelationshipCount { get; }
+
+        /// <summary>
+        /// Gets the number of relationships leaving the <see cref="Thing"/> that the diagram leaves out
+        /// </summary>
+        public int HiddenOutgoingRelationshipCount { get; }
+
+        /// <summary>
+        /// Gets a value indicating whether the box shows the upward indicator, which marks relationships arriving at
+        /// the <see cref="Thing"/> that the diagram leaves out
+        /// </summary>
+        public bool HasHiddenIncomingRelationships => this.HiddenIncomingRelationshipCount > 0;
+
+        /// <summary>
+        /// Gets a value indicating whether the box shows the downward indicator, which marks relationships leaving the
+        /// <see cref="Thing"/> that the diagram leaves out
+        /// </summary>
+        public bool HasHiddenOutgoingRelationships => this.HiddenOutgoingRelationshipCount > 0;
+
+        /// <summary>
+        /// Gets the tool tip of the hidden relationship indicators, or null when the diagram leaves nothing out
+        /// </summary>
+        public string HiddenRelationshipsToolTip { get; }
     }
 }
