@@ -447,6 +447,8 @@ namespace CDP4Requirements.ViewModels
                 return;
             }
 
+            var cascadeDescription = this.ConfirmDescriptionCascade(activity, dialogViewModel.Description);
+
             try
             {
                 await this.activityWriter.UpdateAsync(
@@ -456,7 +458,8 @@ namespace CDP4Requirements.ViewModels
                     dialogViewModel.Name,
                     dialogViewModel.Owner,
                     dialogViewModel.BuildAttributes(),
-                    dialogViewModel.Report);
+                    dialogViewModel.Report,
+                    cascadeDescription);
             }
             catch (Exception ex)
             {
@@ -490,6 +493,31 @@ namespace CDP4Requirements.ViewModels
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
             }
+        }
+
+        /// <summary>
+        /// Asks whether a changed activity description should be written onto the V&amp;V items that still carry the
+        /// old one, so that re-describing a campaign does not quietly leave its items describing something else.
+        /// </summary>
+        /// <param name="activity">The activity being edited.</param>
+        /// <param name="newDescription">The description the dialog was accepted with.</param>
+        /// <returns>true when the items are to follow the activity.</returns>
+        private bool ConfirmDescriptionCascade(Requirement activity, string newDescription)
+        {
+            var candidates = VandVActivityWriter.QueryDescriptionCascadeCandidates(this.Thing, activity, newDescription);
+
+            if (candidates.Count == 0)
+            {
+                return false;
+            }
+
+            var answer = DXMessageBox.Show(
+                $"'{activity.ShortName}' performs {candidates.Count} V&V item(s) that still carry its old description.\n\nUpdate their description as well?",
+                "Edit Activity",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            return answer == MessageBoxResult.Yes;
         }
 
         /// <summary>

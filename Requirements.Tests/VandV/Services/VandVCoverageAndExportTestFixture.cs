@@ -29,6 +29,7 @@ namespace CDP4Requirements.Tests.Services
     using System.IO;
     using System.Linq;
 
+    using CDP4Requirements.Rdl;
     using CDP4Requirements.Services;
 
     using CDP4Common.CommonData;
@@ -161,6 +162,7 @@ namespace CDP4Requirements.Tests.Services
             this.SetAttribute(item, "vnv_stage", "FAT");
             this.SetAttribute(item, "vnv_method", "Test");
             this.SetAttribute(item, "vnv_status", "Passed");
+            this.SetAttribute(item, VandVParameter.Description, "the item description");
             this.AddVerifies(item, requirement);
 
             this.AddRequirement("REQ-UNCOVERED", false);
@@ -184,6 +186,9 @@ namespace CDP4Requirements.Tests.Services
                         vcd.Column(5).CellsUsed().Any(c => c.GetString() == "(not covered)"),
                         Is.True,
                         "an uncovered requirement is still listed in the VCD");
+
+                    Assert.That(vcd.Cell(1, 7).GetString(), Is.EqualTo("V&V Item Description"), "the register describes the item, not only its name");
+                    Assert.That(vcd.Column(7).CellsUsed().Any(c => c.GetString() == "the item description"), Is.True);
 
                     var execution = workbook.Worksheet("Execution Records");
                     Assert.That(execution.Cell(2, 5).GetString(), Is.EqualTo("Passed"), "an executed item appears in the execution records");

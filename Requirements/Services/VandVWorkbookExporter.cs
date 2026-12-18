@@ -88,7 +88,7 @@ namespace CDP4Requirements.Services
             var headers = new[]
             {
                 "Requirement", "Requirement Name", "Requirement Text", "Parent Requirement", "V&V Item",
-                "V&V Item Name", "Method", "Stage", "Level", "Criticality", "Owner", "Plan Ref.", "Activity No.",
+                "V&V Item Name", "V&V Item Description", "Method", "Stage", "Level", "Criticality", "Owner", "Plan Ref.", "Activity No.",
                 "Planned", "Actual", "Status", "Compliance", "Requirement Closure", "Closed", "Close-out Reason",
                 "Closed By", "Closed On", "Acceptance Criteria", "Conditions", "Facility", "Result", "Evidence",
                 "Analysis Check"
@@ -129,37 +129,38 @@ namespace CDP4Requirements.Services
                     sheet.Cell(row, 4).Value = parent;
                     sheet.Cell(row, 5).Value = item.ShortName;
                     sheet.Cell(row, 6).Value = item.Name;
-                    sheet.Cell(row, 7).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVParameter.Method);
-                    sheet.Cell(row, 8).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVParameter.Stage);
-                    sheet.Cell(row, 9).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVParameter.Level);
-                    sheet.Cell(row, 10).Value = VandVCoverageQuery.Attribute(item, VandVParameter.Criticality);
-                    sheet.Cell(row, 11).Value = item.Owner?.ShortName;
-                    sheet.Cell(row, 12).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVCloseOut.PlanReferenceShortName);
-                    sheet.Cell(row, 13).Value = performingActivity?.ShortName ?? VandVCoverageQuery.Attribute(item, VandVParameter.ActivityNumber);
-                    sheet.Cell(row, 14).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVParameter.PlannedDate);
-                    sheet.Cell(row, 15).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVParameter.ActualDate);
-                    sheet.Cell(row, 16).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVParameter.Status);
-                    sheet.Cell(row, 17).Value = compliance;
-                    sheet.Cell(row, 18).Value = VandVStageGateQuery.QueryClosure(item);
-                    sheet.Cell(row, 19).Value = VandVCloseOut.IsClosed(item) ? "Closed" : "Open";
-                    sheet.Cell(row, 20).Value = VandVCoverageQuery.Attribute(item, VandVCloseOut.CloseOutReasonShortName);
-                    sheet.Cell(row, 21).Value = VandVCoverageQuery.Attribute(item, VandVCloseOut.ClosedByShortName);
-                    sheet.Cell(row, 22).Value = VandVCoverageQuery.Attribute(item, VandVCloseOut.ClosedOnShortName);
-                    sheet.Cell(row, 23).Value = VandVCoverageQuery.Attribute(item, VandVParameter.AcceptanceCriteria);
-                    sheet.Cell(row, 24).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVParameter.Conditions);
-                    sheet.Cell(row, 25).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVParameter.Facility);
-                    sheet.Cell(row, 26).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVParameter.Result);
-                    sheet.Cell(row, 27).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVParameter.EvidenceReference);
-                    sheet.Cell(row, 28).Value = analysis.Display;
+                    sheet.Cell(row, 7).Value = VandVCoverageQuery.Attribute(item, VandVParameter.Description);
+                    sheet.Cell(row, 8).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVParameter.Method);
+                    sheet.Cell(row, 9).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVParameter.Stage);
+                    sheet.Cell(row, 10).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVParameter.Level);
+                    sheet.Cell(row, 11).Value = VandVCoverageQuery.Attribute(item, VandVParameter.Criticality);
+                    sheet.Cell(row, 12).Value = item.Owner?.ShortName;
+                    sheet.Cell(row, 13).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVCloseOut.PlanReferenceShortName);
+                    sheet.Cell(row, 14).Value = performingActivity?.ShortName ?? VandVCoverageQuery.Attribute(item, VandVParameter.ActivityNumber);
+                    sheet.Cell(row, 15).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVParameter.PlannedDate);
+                    sheet.Cell(row, 16).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVParameter.ActualDate);
+                    sheet.Cell(row, 17).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVParameter.Status);
+                    sheet.Cell(row, 18).Value = compliance;
+                    sheet.Cell(row, 19).Value = VandVStageGateQuery.QueryClosure(item);
+                    sheet.Cell(row, 20).Value = VandVCloseOut.IsClosed(item) ? "Closed" : "Open";
+                    sheet.Cell(row, 21).Value = VandVCoverageQuery.Attribute(item, VandVCloseOut.CloseOutReasonShortName);
+                    sheet.Cell(row, 22).Value = VandVCoverageQuery.Attribute(item, VandVCloseOut.ClosedByShortName);
+                    sheet.Cell(row, 23).Value = VandVCoverageQuery.Attribute(item, VandVCloseOut.ClosedOnShortName);
+                    sheet.Cell(row, 24).Value = VandVCoverageQuery.Attribute(item, VandVParameter.AcceptanceCriteria);
+                    sheet.Cell(row, 25).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVParameter.Conditions);
+                    sheet.Cell(row, 26).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVParameter.Facility);
+                    sheet.Cell(row, 27).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVParameter.Result);
+                    sheet.Cell(row, 28).Value = VandVActivityQuery.EffectiveAttribute(item, performingActivity, VandVParameter.EvidenceReference);
+                    sheet.Cell(row, 29).Value = analysis.Display;
 
                     if (analysis.State == VandVAnalysisState.Violated)
                     {
-                        sheet.Cell(row, 28).Style.Font.FontColor = XLColor.Red;
+                        sheet.Cell(row, 29).Style.Font.FontColor = XLColor.Red;
                     }
 
                     if (VandVCloseOut.IsShortfall(compliance))
                     {
-                        sheet.Cell(row, 17).Style.Font.FontColor = XLColor.Red;
+                        sheet.Cell(row, 18).Style.Font.FontColor = XLColor.Red;
                     }
 
                     row++;
@@ -414,7 +415,7 @@ namespace CDP4Requirements.Services
 
             var headers = new[]
             {
-                "Activity No.", "V&V Item", "Requirement", "Requirement Name", "Acceptance Criteria", "Status",
+                "Activity No.", "V&V Item", "Description", "Requirement", "Requirement Name", "Acceptance Criteria", "Status",
                 "Compliance", "Closed", "Close-out Reason", "Analysis Check"
             };
 
@@ -437,18 +438,19 @@ namespace CDP4Requirements.Services
 
                     sheet.Cell(row, 1).Value = activity.ShortName;
                     sheet.Cell(row, 2).Value = item.ShortName;
-                    sheet.Cell(row, 3).Value = covered?.ShortName;
-                    sheet.Cell(row, 4).Value = covered?.Name;
-                    sheet.Cell(row, 5).Value = VandVCoverageQuery.Attribute(item, VandVParameter.AcceptanceCriteria);
-                    sheet.Cell(row, 6).Value = VandVActivityQuery.EffectiveAttribute(item, activity, VandVParameter.Status);
-                    sheet.Cell(row, 7).Value = compliance;
-                    sheet.Cell(row, 8).Value = VandVCloseOut.IsClosed(item) ? "Closed" : "Open";
-                    sheet.Cell(row, 9).Value = VandVCoverageQuery.Attribute(item, VandVCloseOut.CloseOutReasonShortName);
-                    sheet.Cell(row, 10).Value = analysis.Display;
+                    sheet.Cell(row, 3).Value = VandVCoverageQuery.Attribute(item, VandVParameter.Description);
+                    sheet.Cell(row, 4).Value = covered?.ShortName;
+                    sheet.Cell(row, 5).Value = covered?.Name;
+                    sheet.Cell(row, 6).Value = VandVCoverageQuery.Attribute(item, VandVParameter.AcceptanceCriteria);
+                    sheet.Cell(row, 7).Value = VandVActivityQuery.EffectiveAttribute(item, activity, VandVParameter.Status);
+                    sheet.Cell(row, 8).Value = compliance;
+                    sheet.Cell(row, 9).Value = VandVCloseOut.IsClosed(item) ? "Closed" : "Open";
+                    sheet.Cell(row, 10).Value = VandVCoverageQuery.Attribute(item, VandVCloseOut.CloseOutReasonShortName);
+                    sheet.Cell(row, 11).Value = analysis.Display;
 
                     if (VandVCloseOut.IsShortfall(compliance))
                     {
-                        sheet.Cell(row, 7).Style.Font.FontColor = XLColor.Red;
+                        sheet.Cell(row, 8).Style.Font.FontColor = XLColor.Red;
                     }
 
                     row++;
@@ -472,7 +474,7 @@ namespace CDP4Requirements.Services
             var headers = new[]
             {
                 "Activity No.", "Name", "Report", "Method", "Stage", "Level", "Status", "Planned", "Actual", "Result",
-                "Evidence", "Facility", "Items", "Requirements"
+                "Evidence", "Facility", "Description", "Items", "Requirements"
             };
 
             WriteHeader(sheet, headers);
@@ -504,8 +506,9 @@ namespace CDP4Requirements.Services
                 sheet.Cell(row, 10).Value = VandVCoverageQuery.Attribute(activity, VandVParameter.Result);
                 sheet.Cell(row, 11).Value = VandVCoverageQuery.Attribute(activity, VandVParameter.EvidenceReference);
                 sheet.Cell(row, 12).Value = VandVCoverageQuery.Attribute(activity, VandVParameter.Facility);
-                sheet.Cell(row, 13).Value = items.Count;
-                sheet.Cell(row, 14).Value = string.Join(", ", requirements);
+                sheet.Cell(row, 13).Value = VandVCoverageQuery.Attribute(activity, VandVParameter.Description);
+                sheet.Cell(row, 14).Value = items.Count;
+                sheet.Cell(row, 15).Value = string.Join(", ", requirements);
 
                 row++;
             }

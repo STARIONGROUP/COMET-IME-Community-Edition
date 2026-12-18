@@ -57,6 +57,11 @@ namespace CDP4Requirements.ViewModels.Rows
         private string shortName;
 
         /// <summary>
+        /// Backing field for <see cref="Definition"/>
+        /// </summary>
+        private string definition;
+
+        /// <summary>
         /// Backing field for <see cref="Coverage"/>
         /// </summary>
         private string coverage;
@@ -89,6 +94,16 @@ namespace CDP4Requirements.ViewModels.Rows
         {
             get => this.shortName;
             private set => this.RaiseAndSetIfChanged(ref this.shortName, value);
+        }
+
+        /// <summary>
+        /// Gets the requirement text, the first <see cref="CDP4Common.CommonData.Definition"/> of the requirement,
+        /// so a row reads next to the descriptions of the V&amp;V items nested under it.
+        /// </summary>
+        public string Definition
+        {
+            get => this.definition;
+            private set => this.RaiseAndSetIfChanged(ref this.definition, value);
         }
 
         /// <summary>
@@ -171,6 +186,7 @@ namespace CDP4Requirements.ViewModels.Rows
         {
             this.Name = this.Thing.Name;
             this.ShortName = this.Thing.ShortName;
+            this.Definition = this.Thing.Definition.FirstOrDefault()?.Content;
             this.RefreshCoverage();
         }
     }

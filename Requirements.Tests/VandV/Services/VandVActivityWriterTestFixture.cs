@@ -38,6 +38,8 @@ namespace CDP4Requirements.Tests.Services
     using CDP4Common.SiteDirectoryData;
     using CDP4Common.Types;
 
+    using CDP4Composition.Utilities;
+
     using CDP4Dal;
     using CDP4Dal.Operations;
 
@@ -408,6 +410,124 @@ namespace CDP4Requirements.Tests.Services
             this.session.Verify(x => x.Write(It.IsAny<OperationContainer>()), Times.Never);
         }
 
+        [Test]
+        public async Task VerifyThatCreateItemsCopiesTheActivityDescriptionToEachItem()
+        {
+            var activity = this.AddActivity("ACT_1");
+            this.SetDescription(activity, "Vibration campaign on the shaker");
+
+            await this.writer.CreateItemsAsync(
+                this.session.Object,
+                activity,
+                new List<Requirement> { this.requirement },
+                this.domain,
+                VandVCategory.Verifies,
+                new Dictionary<Guid, string>());
+
+            var definition = this.capturedOperationContainer.Operations.Select(o => o.ModifiedThing).OfType<DTO.Definition>().Single();
+
+            Assert.That(definition.Content, Is.EqualTo("Vibration campaign on the shaker"), "the item carries its own copy, it does not inherit from the activity");
+        }
+
+        [Test]
+        public async Task VerifyThatCreateItemsFallsBackToASuggestedDescription()
+        {
+            var activity = this.AddActivity("ACT_1");
+
+            await this.writer.CreateItemsAsync(
+                this.session.Object,
+                activity,
+                new List<Requirement> { this.requirement },
+                this.domain,
+                VandVCategory.Validates,
+                new Dictionary<Guid, string>());
+
+            var definition = this.capturedOperationContainer.Operations.Select(o => o.ModifiedThing).OfType<DTO.Definition>().Single();
+
+            Assert.That(definition.Content, Is.EqualTo("Validate REQ_1: A requirement"));
+        }
+
+        [Test]
+        public void VerifyQueryDescriptionCascadeCandidates()
+        {
+            var activity = this.AddActivity("ACT_1");
+            this.SetDescription(activity, "the old campaign description");
+
+            var following = this.AddVnVItem("VNV_REQ_1_1");
+            this.SetDescription(following, "the old campaign description");
+            this.AddPerformedByRelationship(following, activity);
+
+            var diverged = this.AddVnVItem("VNV_REQ_1_2");
+            this.SetDescription(diverged, "something a user wrote about this item");
+            this.AddPerformedByRelationship(diverged, activity);
+
+            var unrelated = this.AddVnVItem("VNV_REQ_1_3");
+            this.SetDescription(unrelated, "the old campaign description");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    VandVActivityWriter.QueryDescriptionCascadeCandidates(this.iteration, activity, "the new campaign description").Select(x => x.ShortName),
+                    Is.EqualTo(new[] { "VNV_REQ_1_1" }),
+                    "an item whose description was rewritten by hand keeps it, and an item of another activity is untouched");
+
+                Assert.That(
+                    VandVActivityWriter.QueryDescriptionCascadeCandidates(this.iteration, activity, "the old campaign description"),
+                    Is.Empty,
+                    "an unchanged description cascades nothing");
+            });
+        }
+
+        [Test]
+        public async Task VerifyThatUpdateCascadesTheDescriptionWhenAsked()
+        {
+            var activity = this.AddActivity("ACT_1");
+            this.SetDescription(activity, "the old campaign description");
+
+            var following = this.AddVnVItem("VNV_REQ_1_1");
+            this.SetDescription(following, "the old campaign description");
+            this.AddPerformedByRelationship(following, activity);
+
+            var diverged = this.AddVnVItem("VNV_REQ_1_2");
+            this.SetDescription(diverged, "something a user wrote about this item");
+            this.AddPerformedByRelationship(diverged, activity);
+
+            var attributes = new Dictionary<string, string> { { VandVParameter.Description, "the new campaign description" } };
+
+            await this.writer.UpdateAsync(this.session.Object, activity, "ACT_1", "ACT_1", this.domain, attributes, null, true);
+
+            var contents = this.capturedOperationContainer.Operations
+                .Select(o => o.ModifiedThing)
+                .OfType<DTO.Definition>()
+                .Select(x => x.Content)
+                .ToList();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(contents.Count(x => x == "the new campaign description"), Is.EqualTo(2), "the activity and the one item that still followed it");
+                Assert.That(contents, Does.Not.Contain("something a user wrote about this item"));
+            });
+        }
+
+        [Test]
+        public async Task VerifyThatUpdateDoesNotCascadeTheDescriptionUnlessAsked()
+        {
+            var activity = this.AddActivity("ACT_1");
+            this.SetDescription(activity, "the old campaign description");
+
+            var following = this.AddVnVItem("VNV_REQ_1_1");
+            this.SetDescription(following, "the old campaign description");
+            this.AddPerformedByRelationship(following, activity);
+
+            var attributes = new Dictionary<string, string> { { VandVParameter.Description, "the new campaign description" } };
+
+            await this.writer.UpdateAsync(this.session.Object, activity, "ACT_1", "ACT_1", this.domain, attributes);
+
+            var definitions = this.capturedOperationContainer.Operations.Select(o => o.ModifiedThing).OfType<DTO.Definition>().ToList();
+
+            Assert.That(definitions, Has.Count.EqualTo(1), "only the activity's own description is written");
+        }
+
         /// <summary>
         /// Puts the V&amp;V categories and parameter types the writer needs into the site RDL.
         /// </summary>
@@ -484,6 +604,18 @@ namespace CDP4Requirements.Tests.Services
 
             requirement.ParameterValue.Add(simpleParameterValue);
             this.RegisterInCache(simpleParameterValue, this.iteration.Iid);
+        }
+
+        private void SetDescription(Requirement requirement, string content)
+        {
+            var definition = new Definition(Guid.NewGuid(), this.assembler.Cache, this.uri)
+            {
+                LanguageCode = CultureInfoUtility.DefaultCultureName,
+                Content = content
+            };
+
+            requirement.Definition.Add(definition);
+            this.RegisterInCache(definition, this.iteration.Iid);
         }
     }
 }
