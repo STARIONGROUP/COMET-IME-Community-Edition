@@ -39,17 +39,17 @@ namespace CDP4Grapher.Helpers
         /// <summary>
         /// The brush of a root node
         /// </summary>
-        private static readonly Brush RootBrush = new SolidColorBrush(Color.FromRgb(255, 224, 130));
+        private static readonly Brush RootBrush = CreateFrozenBrush(255, 224, 130);
 
         /// <summary>
         /// The brush of a node reached downward
         /// </summary>
-        private static readonly Brush DownBrush = new SolidColorBrush(Color.FromRgb(187, 222, 251));
+        private static readonly Brush DownBrush = CreateFrozenBrush(187, 222, 251);
 
         /// <summary>
         /// The brush of a node reached upward
         /// </summary>
-        private static readonly Brush UpBrush = new SolidColorBrush(Color.FromRgb(200, 230, 201));
+        private static readonly Brush UpBrush = CreateFrozenBrush(200, 230, 201);
 
         /// <summary>
         /// Gets the <see cref="Brush"/> a node at the given level is filled with
@@ -103,6 +103,22 @@ namespace CDP4Grapher.Helpers
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
         {
             throw new NotSupportedException();
+        }
+
+        /// <summary>
+        /// Creates a frozen <see cref="SolidColorBrush"/>, so that the shared brushes are not owned by whichever
+        /// thread happens to touch them first
+        /// </summary>
+        /// <param name="red">The red component of the color</param>
+        /// <param name="green">The green component of the color</param>
+        /// <param name="blue">The blue component of the color</param>
+        /// <returns>The frozen <see cref="Brush"/></returns>
+        private static Brush CreateFrozenBrush(byte red, byte green, byte blue)
+        {
+            var brush = new SolidColorBrush(Color.FromRgb(red, green, blue));
+            brush.Freeze();
+
+            return brush;
         }
     }
 }
