@@ -200,6 +200,65 @@ namespace CDP4Requirements.Tests.ViewModels
         }
 
         [Test]
+        public void VerifyThatTheRequirementRowProjectsOwnerCategoriesAndDefinition()
+        {
+            var functional = new Category(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = "FUNC", Name = "Functional" };
+            var requirement = this.AddRequirement("REQ-1", false);
+            requirement.Category.Add(functional);
+            requirement.Definition.Add(new Definition(Guid.NewGuid(), this.assembler.Cache, this.uri) { LanguageCode = "en-GB", Content = "the requirement text" });
+
+            var browser = this.CreateBrowser();
+            var row = browser.RequirementRows.Single();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(row.Owner, Is.EqualTo("SYS"));
+                Assert.That(row.Categories, Is.EqualTo("Functional"));
+                Assert.That(row.CategoryList, Is.EqualTo(new[] { functional }), "the hidden column the category filter operator reads");
+                Assert.That(row.Definition, Is.EqualTo("the requirement text"));
+            });
+        }
+
+        [Test]
+        public void VerifyThatAddingOneVandVItemOnlyRebuildsTheRequirementRowItCovers()
+        {
+            var requirement = this.AddRequirement("REQ-1", false);
+            var other = this.AddRequirement("REQ-2", false);
+            var vnvItem = this.AddRequirement("VNV-1", true);
+            var otherItem = this.AddRequirement("VNV-2", true);
+            this.AddVerifiesRelationship(vnvItem, requirement);
+            this.AddVerifiesRelationship(otherItem, other);
+
+            var browser = this.CreateBrowser();
+            var untouchedRow = browser.RequirementRows.Single(x => x.ShortName == "REQ-2");
+            var untouchedItemRow = untouchedRow.ContainedRows.OfType<VandVItemRowViewModel>().Single();
+
+            var added = this.AddRequirement("VNV-3", true);
+            this.AddVerifiesRelationship(added, requirement);
+            this.revision.Set(this.iteration, 20);
+            this.revision.Set(added, 20);
+            this.messageBus.SendObjectChangeEvent(added, EventKind.Added);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(browser.RequirementRows.Single(x => x.ShortName == "REQ-1").ContainedRows, Has.Count.EqualTo(2), "the covered requirement gains the new item");
+                Assert.That(untouchedRow.ContainedRows.OfType<VandVItemRowViewModel>().Single(), Is.SameAs(untouchedItemRow), "an untouched requirement row keeps its item rows: rebuilding every row is what made creating one item slow");
+            });
+
+            var itemRow = browser.RequirementRows
+                .Single(x => x.ShortName == "REQ-1").ContainedRows
+                .OfType<VandVItemRowViewModel>()
+                .Single(x => x.Thing == vnvItem);
+
+            vnvItem.Name = "renamed";
+            this.revision.Set(this.iteration, 30);
+            this.revision.Set(vnvItem, 30);
+            this.messageBus.SendObjectChangeEvent(vnvItem, EventKind.Updated);
+
+            Assert.That(itemRow.Name, Is.EqualTo("renamed"), "a kept row still follows its item's attributes");
+        }
+
+        [Test]
         public void VerifyThatCaptionIsSet()
         {
             var browser = this.CreateBrowser();

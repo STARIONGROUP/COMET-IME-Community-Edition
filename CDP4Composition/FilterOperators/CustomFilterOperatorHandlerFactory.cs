@@ -55,9 +55,13 @@ namespace CDP4Composition.FilterOperators
         /// </returns>
         public static ICustomFilterOperatorHandler CreateFilterOperatorHandler(CustomFilterOperatorType customFilterOperator, IEnumerable<IRowViewModelBase<Thing>> rowViewModels, string fieldName)
         {
-            if (customFilterOperator == CustomFilterOperatorType.Category)
+            switch (customFilterOperator)
             {
-                return new CategoryFilterOperatorHandler(rowViewModels, fieldName);
+                case CustomFilterOperatorType.Category:
+                    return new CategoryFilterOperatorHandler(rowViewModels, fieldName);
+
+                case CustomFilterOperatorType.DistinctValues:
+                    return new DistinctValuesFilterOperatorHandler(rowViewModels, fieldName);
             }
 
             throw new NotSupportedException($"{nameof(CustomFilterOperatorHandler)} {customFilterOperator} is not supported by {nameof(CustomFilterOperatorHandlerFactory)}.");

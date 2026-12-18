@@ -8,6 +8,7 @@
              xmlns:dxg="http://schemas.devexpress.com/winfx/2008/xaml/grid"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:converters="clr-namespace:CDP4Requirements.Converters"
+             xmlns:views="clr-namespace:CDP4Composition.Views;assembly=CDP4Composition"
              d:DesignHeight="400"
              d:DesignWidth="800"
              dx:ThemeManager.ThemeName="{Binding Path=ThemeName}"
@@ -30,12 +31,14 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <dxb:ToolBarControl Grid.Row="0" Height="30">
-            <dxb:BarButtonItem Command="{Binding RebuildCommand}"
-                               Content="Refresh"
-                               Glyph="{dx:DXImage Image=Refresh_16x16.png}"
-                               Hint="Rebuild the coverage matrix" />
-        </dxb:ToolBarControl>
+        <views:CommonThingControl Grid.Row="0" GridView="{Binding ElementName=MatrixView}">
+            <views:CommonThingControl.AdditionalBarItems>
+                <dxb:BarButtonItem Command="{Binding RebuildCommand}"
+                                   Content="Refresh"
+                                   Glyph="{dx:DXImage Image=Refresh_16x16.png}"
+                                   Hint="Rebuild the coverage matrix" />
+            </views:CommonThingControl.AdditionalBarItems>
+        </views:CommonThingControl>
 
         <StackPanel Grid.Row="1"
                     Margin="8,6,8,0"
@@ -64,11 +67,15 @@
                          AutoGenerateColumns="AddNew"
                          ItemsSource="{Binding MatrixTable}">
             <dxg:GridControl.View>
+               <!--  The auto filter row filters one column at a time; the search and filter buttons of the toolbar
+                      drive the search panel and the filter editor over all of them (gh1550).  -->
                <dxg:TableView Name="MatrixView"
                                AllowEditing="False"
                                AutoWidth="False"
+                               ShowAutoFilterRow="True"
                                ShowGroupPanel="False"
                                ShowIndicator="False"
+                               ShowSearchPanelMode="Default"
                                UseLightweightTemplates="Row">
                     <dxg:TableView.CellStyle>
                         <Style TargetType="{x:Type dxg:LightweightCellEditor}">

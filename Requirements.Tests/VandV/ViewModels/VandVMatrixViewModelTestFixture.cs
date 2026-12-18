@@ -178,6 +178,27 @@ namespace CDP4Requirements.Tests.ViewModels
             Assert.That(matrix.MatrixTable.Rows.Count, Is.EqualTo(1));
         }
 
+        [Test]
+        public void VerifyThatTheMatrixReportsTheRequirementAttributesItIsFilteredOn()
+        {
+            var functional = new Category(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = "FUNC", Name = "Functional" };
+
+            var requirement = new Requirement(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = "REQ-1", Name = "req", Owner = this.domain };
+            requirement.Category.Add(functional);
+            this.specification.Requirement.Add(requirement);
+
+            var matrix = this.CreateMatrix();
+            var row = matrix.MatrixTable.Rows[0];
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(row["Requirement"], Is.EqualTo("REQ-1"));
+                Assert.That(row["Categories"], Is.EqualTo("Functional"));
+                Assert.That(row["Owner"], Is.EqualTo("SYS"));
+                Assert.That(matrix.MatrixTable.Columns.Contains("Requirement Text"), Is.False, "the requirement text is not wanted in the matrix");
+            });
+        }
+
         private VandVMatrixViewModel CreateMatrix()
         {
             return new VandVMatrixViewModel(this.iteration, this.session.Object, this.thingDialogNavigationService.Object, this.panelNavigationService.Object, this.dialogNavigationService.Object, null);
