@@ -1,6 +1,6 @@
 ﻿// --------------------------------------------------------------------------------------------------------------------
 // <copyright file="ReportDesignerBehaviour.cs" company="Starion Group S.A.">
-//    Copyright (c) 2015-2020 Starion Group S.A.
+//    Copyright (c) 2015-2026 Starion Group S.A.
 //
 //    Author: Sam Gerené, Alex Vorobiev, Alexander van Delft, Cozmin Velciu, Adrian Chivu
 //
@@ -124,16 +124,33 @@ namespace CDP4Reporting.Behaviours
         /// <summary>
         /// Clears the reporting ribbon from a specified RibbonCategory
         /// </summary>
-        [ExcludeFromCodeCoverage]
         private void ClearCategory()
         {
-            foreach (var ribbonPageCategoryBase in this.mergedCategories)
+            foreach (var ribbonPageCategoryBase in this.mergedCategories ?? Enumerable.Empty<RibbonPageCategoryBase>())
             {
                 (this.mergeCategory as IRibbonMergingSupport)?.Unmerge(ribbonPageCategoryBase);
             }
 
-            // select a valid selected page
-            this.parentRibbon.SelectedPage = this.parentRibbon.ActualCategories.FirstOrDefault(x => x is RibbonDefaultPageCategory)?.ActualPages.FirstOrDefault();
+            // forget the merge so that a repeated unload cannot unmerge the same categories twice
+            this.mergedCategories = null;
+            this.mergeCategory = null;
+
+            if (this.parentRibbon == null)
+            {
+                return;
+            }
+
+            // a ribbon selecting a page it no longer owns, such as one the unmerge above removed, renders collapsed
+            var selectedPage = this.parentRibbon.SelectedPage;
+
+            if (this.parentRibbon.ActualCategories.Any(category => category.ActualPages.Contains(selectedPage)))
+            {
+                return;
+            }
+
+            this.parentRibbon.SelectedPage =
+                this.parentRibbon.ActualCategories.FirstOrDefault(x => x is RibbonDefaultPageCategory)?.ActualPages.FirstOrDefault()
+                ?? this.parentRibbon.ActualCategories.FirstOrDefault(x => x.IsVisible)?.ActualPages.FirstOrDefault();
         }
 
         /// <summary>
@@ -147,6 +164,12 @@ namespace CDP4Reporting.Behaviours
             var reportRibbon = LayoutTreeHelper.GetVisualChildren(reportDesignerControl).OfType<RibbonControl>().FirstOrDefault();
 
             if (reportRibbon == null)
+            {
+                return;
+            }
+
+            // a repeated Loaded, raised when the panel is re-docked or re-hosted, must not merge twice and orphan the first merge
+            if (this.mergedCategories != null)
             {
                 return;
             }
@@ -173,19 +196,21 @@ namespace CDP4Reporting.Behaviours
             }
 
             // only merge if the category is visible, its visibility is controlled by RibbonCategoryBehavior
-            if (category.IsVisible)
+            if (!category.IsVisible)
             {
-                this.mergedCategories = new List<RibbonPageCategoryBase>();
-
-                foreach (var reportingRibbonActualCategory in reportRibbon.ActualCategories)
-                {
-                    this.mergedCategories.Add(reportingRibbonActualCategory);
-                    ((IRibbonMergingSupport) category).Merge(reportingRibbonActualCategory);
-                }
+                return;
             }
+
+            this.mergedCategories = new List<RibbonPageCategoryBase>();
 
             // store category for cleanup
             this.mergeCategory = category;
+
+            foreach (var reportingRibbonActualCategory in reportRibbon.ActualCategories)
+            {
+                this.mergedCategories.Add(reportingRibbonActualCategory);
+                ((IRibbonMergingSupport) category).Merge(reportingRibbonActualCategory);
+            }
         }
 
         /// <summary>

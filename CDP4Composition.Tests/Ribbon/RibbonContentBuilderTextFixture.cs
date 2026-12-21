@@ -76,6 +76,8 @@ namespace CDP4Composition.Tests.Ribbon
             Assert.That(ribbon.ActualCategories[1].Pages.Count, Is.EqualTo(1));
             Assert.That(ribbon.ActualCategories[2].Pages.Count, Is.EqualTo(2));
             Assert.That(ribbon.ActualCategories[2].Pages[0].ActualGroups.Count, Is.EqualTo(1));
+            Assert.That(categories[0].Ribbon, Is.SameAs(ribbon));
+            Assert.That(categories[1].Ribbon, Is.SameAs(ribbon));
         }
     }
 }

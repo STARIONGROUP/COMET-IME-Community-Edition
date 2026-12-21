@@ -1,6 +1,6 @@
 ﻿// --------------------------------------------------------------------------------------------------------------------
 // <copyright file="ReportDesignerBehaviourTextFixture.cs" company="Starion Group S.A.">
-//    Copyright (c) 2015-2024 Starion Group S.A.
+//    Copyright (c) 2015-2026 Starion Group S.A.
 //
 //    Author: Sam Gerené, Alex Vorobiev, Alexander van Delft, Nathanael Smiechowski, Antoine Théate, Omar Elebiary
 //
@@ -25,10 +25,14 @@
 
 namespace CDP4Reporting.Tests.Behaviour
 {
+    using System.Collections.Generic;
     using System.Reactive.Concurrency;
+    using System.Reflection;
     using System.Threading;
 
     using CDP4Reporting.Behaviours;
+
+    using DevExpress.Xpf.Ribbon;
 
     using NUnit.Framework;
 
@@ -52,6 +56,85 @@ namespace CDP4Reporting.Tests.Behaviour
         public void VerifyTheDefaultValueOfTheDependencyPropertyContainer()
         {
             Assert.AreEqual("RibbonMergeCategoryName", ReportDesignerBehaviour.RibbonMergeCategoryNameProperty.Name);
+        }
+
+        [Test]
+        public void VerifyClearCategory()
+        {
+            var homePage = new RibbonPage { Caption = "Home" };
+            var defaultCategory = new RibbonDefaultPageCategory();
+            defaultCategory.Pages.Add(homePage);
+
+            var shellRibbon = new RibbonControl();
+            shellRibbon.Items.Add(defaultCategory);
+
+            var mergeCategory = new RibbonPageCategory { Name = "ReportingCategory" };
+
+            this.SetBehaviourField("parentRibbon", shellRibbon);
+            this.SetBehaviourField("mergeCategory", mergeCategory);
+            this.SetBehaviourField("mergedCategories", new List<RibbonPageCategoryBase> { new RibbonPageCategory() });
+
+            Assert.That(this.ClearCategory, Throws.Nothing);
+
+            Assert.That(this.GetBehaviourField("mergedCategories"), Is.Null);
+            Assert.That(this.GetBehaviourField("mergeCategory"), Is.Null);
+            Assert.That(shellRibbon.SelectedPage, Is.EqualTo(homePage));
+
+            // a repeated unload must not unmerge a second time
+            Assert.That(this.ClearCategory, Throws.Nothing);
+
+            // the merge was skipped because the category was not visible yet, so mergedCategories was never assigned
+            this.SetBehaviourField("mergeCategory", mergeCategory);
+
+            Assert.That(this.ClearCategory, Throws.Nothing);
+            Assert.That(shellRibbon.SelectedPage, Is.EqualTo(homePage));
+
+            // a shell ribbon without a default page must keep a selection it still owns rather than be left with none
+            var customCategory = new RibbonPageCategory { Name = "Custom" };
+            var customPage = new RibbonPage { Caption = "Custom" };
+            customCategory.Pages.Add(customPage);
+
+            var ribbonWithoutDefaultPage = new RibbonControl();
+            ribbonWithoutDefaultPage.Items.Add(customCategory);
+            ribbonWithoutDefaultPage.SelectedPage = customPage;
+
+            this.SetBehaviourField("parentRibbon", ribbonWithoutDefaultPage);
+            this.SetBehaviourField("mergeCategory", mergeCategory);
+
+            Assert.That(this.ClearCategory, Throws.Nothing);
+            Assert.That(ribbonWithoutDefaultPage.SelectedPage, Is.EqualTo(customPage));
+
+            // a selection the ribbon no longer owns, such as a page the unmerge above has just removed, must be replaced
+            var unmergedCategory = new RibbonPageCategory { Name = "Unmerged" };
+            var unmergedPage = new RibbonPage { Caption = "Unmerged" };
+            unmergedCategory.Pages.Add(unmergedPage);
+            ribbonWithoutDefaultPage.SelectedPage = unmergedPage;
+
+            this.SetBehaviourField("mergeCategory", mergeCategory);
+
+            Assert.That(this.ClearCategory, Throws.Nothing);
+            Assert.That(ribbonWithoutDefaultPage.SelectedPage, Is.EqualTo(customPage));
+        }
+
+        private void ClearCategory()
+        {
+            typeof(ReportDesignerBehaviour)
+                .GetMethod("ClearCategory", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(this.reportDesignerBehaviour, null);
+        }
+
+        private void SetBehaviourField(string name, object value)
+        {
+            typeof(ReportDesignerBehaviour)
+                .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(this.reportDesignerBehaviour, value);
+        }
+
+        private object GetBehaviourField(string name)
+        {
+            return typeof(ReportDesignerBehaviour)
+                .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)
+                .GetValue(this.reportDesignerBehaviour);
         }
     }
 }
