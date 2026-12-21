@@ -252,10 +252,18 @@
                     <dxg:TreeListColumn FieldName="Computed" />
                     <dxg:TreeListColumn AllowEditing="True"
                                         CellTemplateSelector="{StaticResource ManualValueCellTemplateSelector}"
-                                        FieldName="Manual" />
+                                        FieldName="Manual">
+                        <dxmvvm:Interaction.Behaviors>
+                            <behaviors:ValueSetColumnSortFilterBehavior />
+                        </dxmvvm:Interaction.Behaviors>
+                    </dxg:TreeListColumn>
                     <dxg:TreeListColumn AllowEditing="True"
                                         CellTemplateSelector="{StaticResource ReferenceValueCellTemplateSelector}"
-                                        FieldName="Reference" />
+                                        FieldName="Reference">
+                        <dxmvvm:Interaction.Behaviors>
+                            <behaviors:ValueSetColumnSortFilterBehavior />
+                        </dxmvvm:Interaction.Behaviors>
+                    </dxg:TreeListColumn>
                     <dxg:TreeListColumn FieldName="Formula" />
                     <dxg:TreeListColumn FieldName="DisplayCategory"
                                         AllowColumnFiltering="false"
