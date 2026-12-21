@@ -135,13 +135,22 @@ namespace CDP4Reporting.Behaviours
             this.mergedCategories = null;
             this.mergeCategory = null;
 
-            // select a valid selected page; assigning a null page leaves the shell ribbon collapsed with no way to expand it
-            var defaultPage = this.parentRibbon?.ActualCategories.FirstOrDefault(x => x is RibbonDefaultPageCategory)?.ActualPages.FirstOrDefault();
-
-            if (defaultPage != null)
+            if (this.parentRibbon == null)
             {
-                this.parentRibbon.SelectedPage = defaultPage;
+                return;
             }
+
+            // a ribbon selecting a page it no longer owns, such as one the unmerge above removed, renders collapsed
+            var selectedPage = this.parentRibbon.SelectedPage;
+
+            if (this.parentRibbon.ActualCategories.Any(category => category.ActualPages.Contains(selectedPage)))
+            {
+                return;
+            }
+
+            this.parentRibbon.SelectedPage =
+                this.parentRibbon.ActualCategories.FirstOrDefault(x => x is RibbonDefaultPageCategory)?.ActualPages.FirstOrDefault()
+                ?? this.parentRibbon.ActualCategories.FirstOrDefault(x => x.IsVisible)?.ActualPages.FirstOrDefault();
         }
 
         /// <summary>

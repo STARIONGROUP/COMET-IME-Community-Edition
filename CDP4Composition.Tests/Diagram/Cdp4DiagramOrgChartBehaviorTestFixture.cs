@@ -309,7 +309,7 @@ namespace CDP4Composition.Tests.Diagram
             Assert.That(this.ClearCategory, Throws.Nothing);
             Assert.That(shellRibbon.SelectedPage, Is.EqualTo(homePage));
 
-            // a shell ribbon without a default page must keep its selection rather than be left with none
+            // a shell ribbon without a default page must keep a selection it still owns rather than be left with none
             var customCategory = new RibbonPageCategory { Name = "Custom" };
             var customPage = new RibbonPage { Caption = "Custom" };
             customCategory.Pages.Add(customPage);
@@ -319,6 +319,17 @@ namespace CDP4Composition.Tests.Diagram
             ribbonWithoutDefaultPage.SelectedPage = customPage;
 
             this.SetBehaviorField("parentRibbon", ribbonWithoutDefaultPage);
+            this.SetBehaviorField("mergeCategory", mergeCategory);
+
+            Assert.That(this.ClearCategory, Throws.Nothing);
+            Assert.That(ribbonWithoutDefaultPage.SelectedPage, Is.EqualTo(customPage));
+
+            // a selection the ribbon no longer owns, such as a page the unmerge above has just removed, must be replaced
+            var unmergedCategory = new RibbonPageCategory { Name = "Unmerged" };
+            var unmergedPage = new RibbonPage { Caption = "Unmerged" };
+            unmergedCategory.Pages.Add(unmergedPage);
+            ribbonWithoutDefaultPage.SelectedPage = unmergedPage;
+
             this.SetBehaviorField("mergeCategory", mergeCategory);
 
             Assert.That(this.ClearCategory, Throws.Nothing);
