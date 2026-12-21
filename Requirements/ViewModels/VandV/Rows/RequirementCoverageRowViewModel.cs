@@ -33,6 +33,7 @@ namespace CDP4Requirements.ViewModels.Rows
 
     using CDP4Common.CommonData;
     using CDP4Common.EngineeringModelData;
+    using CDP4Common.SiteDirectoryData;
 
     using CDP4Composition.Mvvm;
 
@@ -60,6 +61,26 @@ namespace CDP4Requirements.ViewModels.Rows
         /// Backing field for <see cref="Coverage"/>
         /// </summary>
         private string coverage;
+
+        /// <summary>
+        /// Backing field for <see cref="Definition"/>
+        /// </summary>
+        private string definition;
+
+        /// <summary>
+        /// Backing field for <see cref="Categories"/>
+        /// </summary>
+        private string categories;
+
+        /// <summary>
+        /// Backing field for <see cref="CategoryList"/>
+        /// </summary>
+        private List<Category> categoryList;
+
+        /// <summary>
+        /// Backing field for <see cref="Owner"/>
+        /// </summary>
+        private string owner;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="RequirementCoverageRowViewModel"/> class.
@@ -92,6 +113,51 @@ namespace CDP4Requirements.ViewModels.Rows
         }
 
         /// <summary>
+        /// Gets the requirement text, the content of its first <see cref="CDP4Common.CommonData.Definition"/>.
+        /// </summary>
+        public string Definition
+        {
+            get => this.definition;
+            private set => this.RaiseAndSetIfChanged(ref this.definition, value);
+        }
+
+        /// <summary>
+        /// Gets the names of the categories the requirement is categorized by, so the register can be searched on them.
+        /// </summary>
+        public string Categories
+        {
+            get => this.categories;
+            private set => this.RaiseAndSetIfChanged(ref this.categories, value);
+        }
+
+        /// <summary>
+        /// Gets the categories the requirement is categorized by, read by the "Member of Category" filter operator so
+        /// a filter on a super-category matches too.
+        /// </summary>
+        public List<Category> CategoryList
+        {
+            get => this.categoryList;
+            private set => this.RaiseAndSetIfChanged(ref this.categoryList, value);
+        }
+
+        /// <summary>
+        /// Gets the short-name of the domain of expertise that owns the requirement, so an owner can filter the
+        /// register down to the requirements they are responsible for.
+        /// </summary>
+        public string Owner
+        {
+            get => this.owner;
+            private set => this.RaiseAndSetIfChanged(ref this.owner, value);
+        }
+
+        /// <summary>
+        /// Gets the owner the hidden "Requirement Owner" column filters on, which for a requirement row is its own.
+        /// The coverage rows beneath it answer with this same owner, so filtering the register down to one domain's
+        /// requirements keeps the coverage underneath them whatever domain executes it.
+        /// </summary>
+        public string RequirementOwner => this.Owner;
+
+        /// <summary>
         /// Gets the coverage summary, how many V&amp;V items cover this requirement and where they stand, or
         /// "Not covered".
         /// </summary>
@@ -111,6 +177,15 @@ namespace CDP4Requirements.ViewModels.Rows
         /// requirement is not verified.
         /// </summary>
         public bool IsVerified => this.RollUp.Total > 0 && this.RollUp.Passed == this.RollUp.Total;
+
+        /// <summary>
+        /// Re-reads the projected properties from the <see cref="Requirement"/>. Called by the browser when something
+        /// the row projects but does not itself raise a change for, such as the text of its definition, is edited.
+        /// </summary>
+        public void RefreshAttributes()
+        {
+            this.SetProperties();
+        }
 
         /// <summary>
         /// Refreshes the coverage summary from the current child rows.
@@ -171,6 +246,10 @@ namespace CDP4Requirements.ViewModels.Rows
         {
             this.Name = this.Thing.Name;
             this.ShortName = this.Thing.ShortName;
+            this.Definition = this.Thing.Definition.FirstOrDefault()?.Content;
+            this.Categories = string.Join(", ", this.Thing.Category.Select(category => category.Name));
+            this.CategoryList = new List<Category>(this.Thing.Category.OrderBy(category => category.Name));
+            this.Owner = this.Thing.Owner?.ShortName;
             this.RefreshCoverage();
         }
     }

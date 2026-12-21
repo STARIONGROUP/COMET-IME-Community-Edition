@@ -74,6 +74,16 @@ namespace CDP4Requirements.ViewModels
         private const string RequirementNameColumn = "Requirement Name";
 
         /// <summary>
+        /// The name of the column holding the categories of the requirement.
+        /// </summary>
+        private const string RequirementCategoriesColumn = "Categories";
+
+        /// <summary>
+        /// The name of the column holding the owner of the requirement.
+        /// </summary>
+        private const string RequirementOwnerColumn = "Owner";
+
+        /// <summary>
         /// The name of the column carrying the requirement-level verdict.
         /// </summary>
         private const string VerdictColumn = "V&V Status";
@@ -233,10 +243,13 @@ namespace CDP4Requirements.ViewModels
         private static DataTable BuildAllGatesTable(VandVStageGateReview review, IReadOnlyList<VandVRequirementGateRow> rows)
         {
             var table = new DataTable();
-            table.Columns.Add(RequirementColumn, typeof(string));
-            table.Columns.Add(RequirementNameColumn, typeof(string));
+            AddRequirementColumns(table);
 
-            var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { RequirementColumn, RequirementNameColumn, VerdictColumn };
+            var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                RequirementColumn, RequirementNameColumn, RequirementCategoriesColumn, RequirementOwnerColumn, VerdictColumn
+            };
+
             var stageColumns = new Dictionary<string, string>();
 
             foreach (var stage in review.Stages)
@@ -257,8 +270,7 @@ namespace CDP4Requirements.ViewModels
             foreach (var gateRow in rows)
             {
                 var row = table.NewRow();
-                row[RequirementColumn] = gateRow.Requirement.ShortName ?? string.Empty;
-                row[RequirementNameColumn] = gateRow.Requirement.Name ?? string.Empty;
+                SetRequirementCells(row, gateRow.Requirement);
 
                 foreach (var cell in gateRow.Cells)
                 {
@@ -282,8 +294,7 @@ namespace CDP4Requirements.ViewModels
         private static DataTable BuildSingleGateTable(string gate, IReadOnlyList<VandVRequirementGateRow> rows)
         {
             var table = new DataTable();
-            table.Columns.Add(RequirementColumn, typeof(string));
-            table.Columns.Add(RequirementNameColumn, typeof(string));
+            AddRequirementColumns(table);
             table.Columns.Add(GateStateColumn, typeof(string));
             table.Columns.Add(GateDetailColumn, typeof(string));
             table.Columns.Add(GateComplianceColumn, typeof(string));
@@ -294,8 +305,7 @@ namespace CDP4Requirements.ViewModels
                 var cell = gateRow.Cell(gate);
 
                 var row = table.NewRow();
-                row[RequirementColumn] = gateRow.Requirement.ShortName ?? string.Empty;
-                row[RequirementNameColumn] = gateRow.Requirement.Name ?? string.Empty;
+                SetRequirementCells(row, gateRow.Requirement);
                 row[GateStateColumn] = cell == null ? string.Empty : VandVStageGateQuery.Describe(cell.State);
                 row[GateDetailColumn] = cell?.Detail ?? string.Empty;
                 row[GateComplianceColumn] = cell?.Compliance ?? string.Empty;
@@ -304,6 +314,31 @@ namespace CDP4Requirements.ViewModels
             }
 
             return table;
+        }
+
+        /// <summary>
+        /// Adds the columns describing the requirement itself, the ones the matrix is searched and filtered on.
+        /// </summary>
+        /// <param name="table">The table being built.</param>
+        private static void AddRequirementColumns(DataTable table)
+        {
+            table.Columns.Add(RequirementColumn, typeof(string));
+            table.Columns.Add(RequirementNameColumn, typeof(string));
+            table.Columns.Add(RequirementCategoriesColumn, typeof(string));
+            table.Columns.Add(RequirementOwnerColumn, typeof(string));
+        }
+
+        /// <summary>
+        /// Fills the columns describing the requirement itself.
+        /// </summary>
+        /// <param name="row">The row being built.</param>
+        /// <param name="requirement">The requirement the row reports on.</param>
+        private static void SetRequirementCells(DataRow row, Requirement requirement)
+        {
+            row[RequirementColumn] = requirement.ShortName ?? string.Empty;
+            row[RequirementNameColumn] = requirement.Name ?? string.Empty;
+            row[RequirementCategoriesColumn] = string.Join(", ", requirement.Category.Select(category => category.Name));
+            row[RequirementOwnerColumn] = requirement.Owner?.ShortName ?? string.Empty;
         }
 
         /// <summary>
