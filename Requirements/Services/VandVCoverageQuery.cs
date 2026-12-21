@@ -273,8 +273,18 @@ namespace CDP4Requirements.Services
         /// <param name="item">The V&amp;V item.</param>
         /// <param name="shortName">The parameter type short-name.</param>
         /// <returns>The attribute value, or null.</returns>
+        /// <remarks>
+        /// A descriptive attribute lives in the thing's <see cref="Definition"/> rather than in a
+        /// <see cref="SimpleParameterValue"/>, and is read from there alone: a model written before that move has to be
+        /// migrated, see <see cref="VandVDescription"/>.
+        /// </remarks>
         internal static string Attribute(Requirement item, string shortName)
         {
+            if (VandVDescription.IsDescriptionParameter(shortName))
+            {
+                return VandVDescription.Query(item);
+            }
+
             return item.ParameterValue
                 .FirstOrDefault(x => x.ParameterType != null && x.ParameterType.ShortName == shortName)?
                 .Value.FirstOrDefault();

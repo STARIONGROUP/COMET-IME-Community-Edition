@@ -31,6 +31,7 @@ namespace CDP4Requirements.Tests.Rdl
     using System.Threading.Tasks;
 
     using CDP4Requirements.Rdl;
+    using CDP4Requirements.Services;
     using CDP4Requirements.ViewModels;
 
     using CDP4Common.CommonData;
@@ -153,6 +154,15 @@ namespace CDP4Requirements.Tests.Rdl
             dialog.StageGates.Move(4, 1);
 
             Assert.That(dialog.ParseStageGates(), Is.EqualTo(new[] { "MDR", "Flight Acceptance", "PRR" }));
+        }
+
+        [Test]
+        public void VerifyThatNoDescriptiveParameterTypeIsSeeded()
+        {
+            Assert.That(
+                VandVRdlManifest.ParameterTypes.Select(x => x.ShortName).Where(VandVDescription.IsDescriptionParameter),
+                Is.Empty,
+                "a description is carried by the thing's Definition, so seeding a parameter type for it would invite writing it twice");
         }
 
         [Test]

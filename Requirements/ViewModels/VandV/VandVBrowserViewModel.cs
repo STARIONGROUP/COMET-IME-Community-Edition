@@ -550,6 +550,11 @@ namespace CDP4Requirements.ViewModels
                 return;
             }
 
+            if (!readOnly && !VandVPanelHelper.EnsureDescriptionIsMigrated(this.Thing, vandVItem, caption))
+            {
+                return;
+            }
+
             var relationship = VandVItemCreator.QueryCoveringRelationship(this.Thing, vandVItem);
             var covered = relationship?.Target as Requirement;
 

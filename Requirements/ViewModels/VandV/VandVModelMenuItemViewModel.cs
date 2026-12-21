@@ -33,6 +33,7 @@ namespace CDP4Requirements.ViewModels
     using System.Windows;
 
     using CDP4Requirements.Rdl;
+    using CDP4Requirements.Services;
 
     using CDP4Common.EngineeringModelData;
 
@@ -138,7 +139,12 @@ namespace CDP4Requirements.ViewModels
 
             if (!check.HasMissingItems)
             {
-                DXMessageBox.Show("The V&V reference data is already present in this model. Nothing to create.", Caption, MessageBoxButton.OK, MessageBoxImage.Information);
+                // one-off gh1565 migration, delete this call together with VandVDescriptionMigration
+                if (!await this.OfferDescriptionMigration())
+                {
+                    DXMessageBox.Show("The V&V reference data is already present in this model. Nothing to create.", Caption, MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+
                 return;
             }
 
@@ -200,6 +206,70 @@ namespace CDP4Requirements.ViewModels
             {
                 DXMessageBox.Show("The V&V reference data could not be created:\n\n" + ex.Message, Caption, MessageBoxButton.OK, MessageBoxImage.Error);
             }
+        }
+
+        /// <summary>
+        /// Offers to move the descriptions of a model built before gh1565 out of their
+        /// <see cref="CDP4Common.EngineeringModelData.SimpleParameterValue"/> and into the
+        /// <see cref="CDP4Common.CommonData.Definition"/> they belong in, over every open iteration that is not frozen.
+        /// </summary>
+        /// <returns>true when something was offered, so that the caller leaves the reporting to this method.</returns>
+        /// <remarks>
+        /// A one-off migration: delete this method together with <see cref="VandVDescriptionMigration"/> and the call
+        /// in <see cref="ExecuteSetUpVnV"/> once the models that need it have been through it.
+        /// </remarks>
+        private async Task<bool> OfferDescriptionMigration()
+        { 
+            var iterations = this.model.Iteration.Where(VandVDescriptionMigration.IsMigratable).ToList();
+            var outstanding = iterations.Sum(iteration => VandVDescriptionMigration.QueryOutstanding(iteration).Count);
+
+            if (outstanding == 0)
+            {
+                return false;
+            }
+
+            var answer = DXMessageBox.Show(
+                $"{outstanding} V&V item(s), activity or step in this model still store their description as a parameter value instead of as the requirement's definition.\n\nMove them now? They will then show up in the Requirements browser and the diagrams, and can be edited in the normal Requirement dialog.",
+                Caption,
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (answer != MessageBoxResult.Yes)
+            {
+                return true;
+            }
+
+            var migration = new VandVDescriptionMigration();
+            var migrated = 0;
+            var failures = new List<string>();
+
+            // one iteration failing must not strand the ones after it, which would stay unmigrated and blocked
+            foreach (var iteration in iterations)
+            {
+                try
+                {
+                    migrated += await migration.MigrateAsync(this.session, iteration);
+                }
+                catch (Exception ex)
+                {
+                    failures.Add($"{iteration.IterationSetup?.IterationNumber.ToString() ?? iteration.Iid.ToString()}: {ex.Message}");
+                }
+            }
+
+            var message = $"{migrated} description(s) have been moved to the requirement definition.";
+
+            if (failures.Count > 0)
+            {
+                message += $"\n\nThese iterations could not be migrated:\n\n{string.Join("\n", failures)}";
+            }
+
+            DXMessageBox.Show(
+                message,
+                Caption,
+                MessageBoxButton.OK,
+                failures.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+
+            return true;
         }
     }
 }

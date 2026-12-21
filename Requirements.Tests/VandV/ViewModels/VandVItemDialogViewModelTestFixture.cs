@@ -159,7 +159,8 @@ namespace CDP4Requirements.Tests.ViewModels
             var second = new VandVItemDialogViewModel(this.requirement, this.session.Object);
             Assert.Multiple(() =>
             {
-                Assert.That(second.Name, Is.EqualTo("Verify REQ-1 (2)"), "a second item must not repeat the first item's name");
+                Assert.That(second.Name, Is.EqualTo("Verify REQ-1 2"), "a second item is numbered, without brackets");
+                Assert.That(second.Name, Does.Not.Contain("("));
                 Assert.That(second.ShortName, Is.Not.EqualTo(first.ShortName));
             });
         }

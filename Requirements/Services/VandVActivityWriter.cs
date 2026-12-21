@@ -34,7 +34,6 @@ namespace CDP4Requirements.Services
 
     using CDP4Common.EngineeringModelData;
     using CDP4Common.SiteDirectoryData;
-    using CDP4Common.Types;
 
     using CDP4Dal;
     using CDP4Dal.Operations;
@@ -178,8 +177,12 @@ namespace CDP4Requirements.Services
         /// <param name="owner">The new owner.</param>
         /// <param name="attributes">The full attribute set; an empty value removes the attribute.</param>
         /// <param name="report">The report the activity is recorded in, or null for none.</param>
+        /// <param name="cascadeDescription">
+        /// true to write the activity's new description onto the items returned by
+        /// <see cref="QueryDescriptionCascadeCandidates"/> in the same transaction.
+        /// </param>
         /// <returns>A <see cref="Task"/> that completes when the write has been dispatched.</returns>
-        public async Task UpdateAsync(ISession session, Requirement activity, string shortName, string name, DomainOfExpertise owner, IReadOnlyDictionary<string, string> attributes, RequirementsSpecification report = null)
+        public async Task UpdateAsync(ISession session, Requirement activity, string shortName, string name, DomainOfExpertise owner, IReadOnlyDictionary<string, string> attributes, RequirementsSpecification report = null, bool cascadeDescription = false)
         {
             if (session == null)
             {
@@ -209,7 +212,18 @@ namespace CDP4Requirements.Services
 
             foreach (var attribute in attributes)
             {
-                SetAttribute(clone, mrdl, attribute.Key, attribute.Value, transaction);
+                VandVItemCreator.SetAttribute(clone, mrdl, attribute.Key, attribute.Value, transaction);
+            }
+
+            if (cascadeDescription && attributes.TryGetValue(VandVParameter.Description, out var newDescription))
+            {
+                foreach (var item in QueryDescriptionCascadeCandidates(iteration, activity, newDescription))
+                {
+                    var itemClone = item.Clone(true);
+
+                    VandVDescription.Write(itemClone, newDescription, transaction);
+                    transaction.CreateOrUpdate(itemClone);
+                }
             }
 
             var targetSpecification = ResolveMoveTarget(iteration, iterationClone, owner, activity, report, transaction);
@@ -223,6 +237,59 @@ namespace CDP4Requirements.Services
             transaction.CreateOrUpdate(clone);
 
             await session.Write(transaction.FinalizeTransaction());
+        }
+
+        /// <summary>
+        /// Returns the V&amp;V items performed by an activity that should follow a change of the activity's
+        /// description: the ones still carrying the activity's current description, or none at all.
+        /// </summary>
+        /// <param name="iteration">The <see cref="Iteration"/>.</param>
+        /// <param name="activity">The activity whose description is being changed.</param>
+        /// <param name="newDescription">The description the activity is being given.</param>
+        /// <returns>The items to update, empty when nothing would change.</returns>
+        /// <remarks>
+        /// An item whose description was rewritten by hand has diverged on purpose and is left alone, so that
+        /// re-describing a campaign cannot silently discard what somebody wrote about one item of it. Clearing the
+        /// activity's description cascades nothing at all, since that would leave its items with no definition
+        /// and therefore unsavable from the stock Requirement dialog (gh1565).
+        /// </remarks>
+        public static IReadOnlyList<Requirement> QueryDescriptionCascadeCandidates(Iteration iteration, Requirement activity, string newDescription)
+        {
+            var activityDescription = VandVCoverageQuery.Attribute(activity, VandVParameter.Description);
+
+            // clearing the activity's description cascades nothing: it would leave its items with no definition at
+            // all, which is the state this whole feature exists to prevent
+            return string.IsNullOrWhiteSpace(newDescription) || IsSameDescription(activityDescription, newDescription)
+                ? new List<Requirement>()
+                : VandVActivityQuery.QueryPerformedItems(iteration, activity)
+                    .Where(item => FollowsActivityDescription(item, activityDescription, newDescription))
+                    .ToList();
+        }
+
+        /// <summary>
+        /// Asserts whether one V&amp;V item's description should follow its activity's.
+        /// </summary>
+        /// <param name="item">The V&amp;V item.</param>
+        /// <param name="activityDescription">The activity's description before the change.</param>
+        /// <param name="newDescription">The description the activity is being given.</param>
+        /// <returns>true when the item has not diverged and does not already hold the new description.</returns>
+        private static bool FollowsActivityDescription(Requirement item, string activityDescription, string newDescription)
+        {
+            var itemDescription = VandVCoverageQuery.Attribute(item, VandVParameter.Description);
+
+            return !IsSameDescription(itemDescription, newDescription)
+                   && (string.IsNullOrWhiteSpace(itemDescription) || IsSameDescription(itemDescription, activityDescription));
+        }
+
+        /// <summary>
+        /// Compares two descriptions, treating an absent one and an empty one as the same thing.
+        /// </summary>
+        /// <param name="left">The first description.</param>
+        /// <param name="right">The second description.</param>
+        /// <returns>true when both say the same.</returns>
+        private static bool IsSameDescription(string left, string right)
+        {
+            return string.Equals(left ?? string.Empty, right ?? string.Empty, StringComparison.Ordinal);
         }
 
         /// <summary>
@@ -370,6 +437,8 @@ namespace CDP4Requirements.Services
                     .SelectMany(existingSpecification => existingSpecification.Requirement)
                     .Select(requirement => requirement.ShortName));
 
+            var activityDescription = VandVCoverageQuery.Attribute(activity, VandVParameter.Description);
+
             foreach (var requirement in requirements)
             {
                 var shortName = SuggestUniqueShortName(requirement, usedShortNames);
@@ -392,6 +461,13 @@ namespace CDP4Requirements.Services
 
                 VandVItemCreator.AddAttribute(item, mrdl, VandVParameter.Status, VandVStatus.Planned, transaction);
                 VandVItemCreator.AddAttribute(item, mrdl, VandVParameter.AcceptanceCriteria, acceptanceCriteria, transaction);
+
+                // copied, not inherited: the stock Requirement dialog and the browsers read the item's own Definition
+                var description = string.IsNullOrWhiteSpace(activityDescription)
+                    ? VandVItemCreator.SuggestDescription(requirement, linkCategoryShortName)
+                    : activityDescription;
+
+                VandVItemCreator.AddAttribute(item, mrdl, VandVParameter.Description, description, transaction);
 
                 specification.Requirement.Add(item);
                 transaction.Create(item);
@@ -462,7 +538,7 @@ namespace CDP4Requirements.Services
 
                 foreach (var attribute in attributes.Where(x => !string.IsNullOrWhiteSpace(x.Value)))
                 {
-                    SetAttribute(clone, mrdl, attribute.Key, attribute.Value, transaction);
+                    VandVItemCreator.SetAttribute(clone, mrdl, attribute.Key, attribute.Value, transaction);
                 }
 
                 transaction.CreateOrUpdate(clone);
@@ -537,8 +613,8 @@ namespace CDP4Requirements.Services
                 {
                     var itemClone = item.Clone(true);
 
-                    SetAttribute(itemClone, mrdl, VandVParameter.Method, null, transaction);
-                    SetAttribute(itemClone, mrdl, VandVParameter.Stage, null, transaction);
+                    VandVItemCreator.SetAttribute(itemClone, mrdl, VandVParameter.Method, null, transaction);
+                    VandVItemCreator.SetAttribute(itemClone, mrdl, VandVParameter.Stage, null, transaction);
 
                     transaction.CreateOrUpdate(itemClone);
                     changed = true;
@@ -605,41 +681,5 @@ namespace CDP4Requirements.Services
             }
         }
 
-        /// <summary>
-        /// Writes an attribute onto a deep-cloned requirement, adding, updating or removing the
-        /// <see cref="SimpleParameterValue"/> as needed.
-        /// </summary>
-        /// <param name="clone">The requirement clone.</param>
-        /// <param name="mrdl">The model reference data library.</param>
-        /// <param name="parameterTypeShortName">The parameter type short-name.</param>
-        /// <param name="value">The value, empty to remove the attribute.</param>
-        /// <param name="transaction">The <see cref="ThingTransaction"/>.</param>
-        private static void SetAttribute(Requirement clone, ReferenceDataLibrary mrdl, string parameterTypeShortName, string value, IThingTransaction transaction)
-        {
-            var existing = clone.ParameterValue.FirstOrDefault(x => x.ParameterType != null && x.ParameterType.ShortName == parameterTypeShortName);
-
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                if (existing != null)
-                {
-                    clone.ParameterValue.Remove(existing);
-                    transaction.Delete(existing.Clone(false), clone);
-                }
-
-                return;
-            }
-
-            if (existing == null)
-            {
-                VandVItemCreator.AddAttribute(clone, mrdl, parameterTypeShortName, value, transaction);
-                return;
-            }
-
-            if (existing.Value.FirstOrDefault() != value)
-            {
-                existing.Value = new ValueArray<string>(new[] { value });
-                transaction.CreateOrUpdate(existing);
-            }
-        }
     }
 }

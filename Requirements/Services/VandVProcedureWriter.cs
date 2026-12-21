@@ -336,6 +336,12 @@ namespace CDP4Requirements.Services
         /// <param name="value">The value, empty to remove the attribute.</param>
         private static void SetAttribute(Requirement clone, IThingTransaction transaction, string parameterTypeShortName, string value)
         {
+            if (VandVDescription.IsDescriptionParameter(parameterTypeShortName))
+            {
+                VandVDescription.Write(clone, value, transaction);
+                return;
+            }
+
             var existing = clone.ParameterValue.FirstOrDefault(x => x.ParameterType != null && x.ParameterType.ShortName == parameterTypeShortName);
 
             if (string.IsNullOrWhiteSpace(value))
@@ -378,6 +384,12 @@ namespace CDP4Requirements.Services
         /// <param name="value">The value.</param>
         private static void AddAttribute(Requirement step, ReferenceDataLibrary mrdl, IThingTransaction transaction, string parameterTypeShortName, string value)
         {
+            if (VandVDescription.IsDescriptionParameter(parameterTypeShortName))
+            {
+                VandVDescription.Write(step, value, transaction);
+                return;
+            }
+
             if (string.IsNullOrWhiteSpace(value))
             {
                 return;
