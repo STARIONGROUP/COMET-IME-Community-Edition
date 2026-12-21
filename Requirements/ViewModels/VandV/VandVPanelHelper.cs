@@ -65,8 +65,7 @@ namespace CDP4Requirements.ViewModels
         {
             if (VandVItemCreator.CanCreate(iteration))
             {
-                // one-off gh1565 migration, delete this call together with VandVDescriptionMigration
-                return EnsureDescriptionsAreMigrated(iteration, caption);
+                return true;
             }
 
             DXMessageBox.Show(
@@ -79,29 +78,32 @@ namespace CDP4Requirements.ViewModels
         }
 
         /// <summary>
-        /// Asserts that no V&amp;V thing in the model still stores its description as a
-        /// <see cref="CDP4Common.EngineeringModelData.SimpleParameterValue"/>, warning the user when some do.
+        /// Asserts that the V&amp;V thing about to be edited, and the procedure steps saved with it, no longer store
+        /// their description as a <see cref="CDP4Common.EngineeringModelData.SimpleParameterValue"/>, warning the
+        /// user when they do.
         /// </summary>
         /// <param name="iteration">The <see cref="Iteration"/> the write would happen in.</param>
+        /// <param name="thing">The V&amp;V item or activity being edited.</param>
         /// <param name="caption">The caption of the action being attempted, used on the message box.</param>
-        /// <returns>true when the write may proceed.</returns>
+        /// <returns>true when the edit may proceed.</returns>
         /// <remarks>
         /// Descriptions are read from the <see cref="CDP4Common.CommonData.Definition"/> alone, so saving a thing that
-        /// has not been migrated would write back the blank the dialog loaded. Blocking the write is what makes the
-        /// one-off <see cref="VandVDescriptionMigration"/> required rather than merely available; delete this method,
-        /// its call in <see cref="EnsureReferenceData"/> and the migration itself together.
+        /// has not been migrated would write back the blank the dialog loaded. Only the things this edit actually
+        /// writes are checked, so an unmigrated item owned by another domain does not block the rest of the model.
+        /// Delete this method, its two call sites and the one-off <see cref="VandVDescriptionMigration"/> together.
         /// </remarks>
-        private static bool EnsureDescriptionsAreMigrated(Iteration iteration, string caption)
+        public static bool EnsureDescriptionIsMigrated(Iteration iteration, Requirement thing, string caption)
         {
-            var outstanding = VandVDescriptionMigration.QueryOutstanding(iteration).Count;
+            var outstanding = VandVDescriptionMigration.IsOutstanding(thing)
+                              || VandVProcedureWriter.QuerySteps(iteration, thing).Any(VandVDescriptionMigration.IsOutstanding);
 
-            if (outstanding == 0)
+            if (!outstanding)
             {
                 return true;
             }
 
             DXMessageBox.Show(
-                $"{outstanding} V&V item(s), activity or step in this model still store their description as a parameter value.\n\nRun 'Set up V&V' on the Requirements ribbon tab first to move them to the requirement definition. Editing before that would discard them.",
+                $"'{thing.ShortName}' or one of its procedure steps still stores its description as a parameter value.\n\nRun 'Set up V&V' on the Requirements ribbon tab first to move it to the requirement definition. Editing before that would discard it.",
                 caption,
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);

@@ -72,6 +72,7 @@ namespace CDP4Requirements.Tests.Services
         private DomainOfExpertise domain;
 
         private OperationContainer capturedOperationContainer;
+        private Mock<IPermissionService> permissionService;
         private VandVDescriptionMigration migration;
 
         [SetUp]
@@ -112,7 +113,9 @@ namespace CDP4Requirements.Tests.Services
                 .Callback<OperationContainer>(container => this.capturedOperationContainer = container)
                 .Returns(Task.CompletedTask);
 
-            this.session.Setup(x => x.PermissionService).Returns(Mock.Of<IPermissionService>());
+            this.permissionService = new Mock<IPermissionService>();
+            this.permissionService.Setup(x => x.CanWrite(It.IsAny<Thing>())).Returns(true);
+            this.session.Setup(x => x.PermissionService).Returns(this.permissionService.Object);
 
             this.migration = new VandVDescriptionMigration();
         }
@@ -204,6 +207,71 @@ namespace CDP4Requirements.Tests.Services
             });
 
             this.session.Verify(x => x.Write(It.IsAny<OperationContainer>()), Times.Never, "running it twice writes nothing the second time");
+        }
+
+        [Test]
+        public async Task VerifyThatOnlyTheThingsTheParticipantMayWriteAreMigrated()
+        {
+            var own = this.AddRequirement("VNV_1");
+            this.AddLegacyValue(own, VandVParameter.Description, "mine to migrate");
+
+            var other = this.AddRequirement("VNV_2");
+            this.AddLegacyValue(other, VandVParameter.Description, "another domain's");
+
+            this.permissionService.Setup(x => x.CanWrite(other)).Returns(false);
+
+            var migrated = await this.migration.MigrateAsync(this.session.Object, this.iteration);
+
+            var contents = this.capturedOperationContainer.Operations
+                .Select(o => o.ModifiedThing)
+                .OfType<DTO.Definition>()
+                .Select(x => x.Content)
+                .ToList();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(migrated, Is.EqualTo(1), "a transaction carrying a thing the participant may not write is rejected whole");
+                Assert.That(contents, Is.EqualTo(new[] { "mine to migrate" }));
+            });
+        }
+
+        [Test]
+        public async Task VerifyThatEveryLegacyValueOfOneThingIsRemoved()
+        {
+            var item = this.AddRequirement("VNV_1");
+            this.AddLegacyValue(item, VandVParameter.Description, "the description");
+            this.AddLegacyValue(item, VandVParameter.StepAction, "the step action");
+
+            var migrated = await this.migration.MigrateAsync(this.session.Object, this.iteration);
+
+            var deleted = this.capturedOperationContainer.Operations
+                .Where(o => o.OperationKind == OperationKind.Delete)
+                .Select(o => o.ModifiedThing)
+                .OfType<DTO.SimpleParameterValue>()
+                .ToList();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(migrated, Is.EqualTo(1));
+                Assert.That(deleted, Has.Count.EqualTo(2), "a second value left behind would be read by nothing and lost on the next run");
+                Assert.That(
+                    this.capturedOperationContainer.Operations.Select(o => o.ModifiedThing).OfType<DTO.Definition>().Single().Content,
+                    Is.EqualTo("the description"),
+                    "the first value wins");
+            });
+        }
+
+        [Test]
+        public void VerifyIsMigratable()
+        {
+            Assert.That(VandVDescriptionMigration.IsMigratable(this.iteration), Is.True);
+
+            this.iteration.IterationSetup = new IterationSetup(Guid.NewGuid(), this.assembler.Cache, this.uri)
+            {
+                FrozenOn = DateTime.UtcNow
+            };
+
+            Assert.That(VandVDescriptionMigration.IsMigratable(this.iteration), Is.False, "a write to a frozen iteration is only rejected");
         }
 
         private void RegisterInCache(Thing thing)

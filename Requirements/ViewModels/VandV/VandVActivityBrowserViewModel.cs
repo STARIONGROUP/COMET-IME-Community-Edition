@@ -433,6 +433,11 @@ namespace CDP4Requirements.ViewModels
                 return;
             }
 
+            if (!VandVPanelHelper.EnsureDescriptionIsMigrated(this.Thing, activity, "Edit Activity"))
+            {
+                return;
+            }
+
             var dialogViewModel = new VandVActivityDialogViewModel(this.Thing, this.Session, activity);
 
             if (tabIndex.HasValue)

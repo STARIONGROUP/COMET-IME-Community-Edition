@@ -338,7 +338,7 @@ namespace CDP4Requirements.Services
         {
             if (VandVDescription.IsDescriptionParameter(parameterTypeShortName))
             {
-                VandVDescription.Write(clone, parameterTypeShortName, value, transaction);
+                VandVDescription.Write(clone, value, transaction);
                 return;
             }
 
@@ -386,7 +386,7 @@ namespace CDP4Requirements.Services
         {
             if (VandVDescription.IsDescriptionParameter(parameterTypeShortName))
             {
-                VandVDescription.Write(step, parameterTypeShortName, value, transaction);
+                VandVDescription.Write(step, value, transaction);
                 return;
             }
 

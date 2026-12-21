@@ -143,7 +143,7 @@ namespace CDP4Requirements.Services
 
             if (string.IsNullOrWhiteSpace(VandVDescription.Query(vandVItem)))
             {
-                VandVDescription.Write(vandVItem, VandVParameter.Description, SuggestDescription(requirement, linkCategoryShortName), transaction);
+                VandVDescription.Write(vandVItem, SuggestDescription(requirement, linkCategoryShortName), transaction);
             }
 
             specification.Requirement.Add(vandVItem);
@@ -223,6 +223,11 @@ namespace CDP4Requirements.Services
         /// <param name="attributes">The full attribute set; an empty value removes the attribute.</param>
         /// <param name="linkCategoryShortName">The desired link category, <c>verifies</c> or <c>validates</c>.</param>
         /// <returns>A <see cref="Task"/> that completes when the write has been dispatched.</returns>
+        /// <remarks>
+        /// The description is the one attribute a cleared field does not clear: an item left without a
+        /// <see cref="DefinedThing.Definition"/> could no longer be saved from the stock Requirement dialog, so it
+        /// falls back to <see cref="SuggestDescription"/>, the same text a created item gets.
+        /// </remarks>
         public async Task UpdateAsync(ISession session, Requirement vandVItem, string shortName, string name, DomainOfExpertise owner, IReadOnlyDictionary<string, string> attributes, string linkCategoryShortName)
         {
             if (session == null)
@@ -256,6 +261,13 @@ namespace CDP4Requirements.Services
             }
 
             var relationship = QueryCoveringRelationship(iteration, vandVItem);
+
+            // an item cleared of its description would no longer be savable from the stock Requirement dialog, so it
+            // falls back to the suggestion a created item gets
+            if (string.IsNullOrWhiteSpace(VandVDescription.Query(clone)) && relationship?.Target is Requirement covered)
+            {
+                VandVDescription.Write(clone, SuggestDescription(covered, linkCategoryShortName), transaction);
+            }
 
             if (relationship != null && !relationship.Category.Any(x => x.ShortName == linkCategoryShortName))
             {
@@ -386,7 +398,7 @@ namespace CDP4Requirements.Services
         {
             if (VandVDescription.IsDescriptionParameter(parameterTypeShortName))
             {
-                VandVDescription.Write(clone, parameterTypeShortName, value, transaction);
+                VandVDescription.Write(clone, value, transaction);
                 return;
             }
 
@@ -430,7 +442,7 @@ namespace CDP4Requirements.Services
         {
             if (VandVDescription.IsDescriptionParameter(parameterTypeShortName))
             {
-                VandVDescription.Write(vandVItem, parameterTypeShortName, value, transaction);
+                VandVDescription.Write(vandVItem, value, transaction);
                 return;
             }
 

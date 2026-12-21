@@ -251,6 +251,32 @@ namespace CDP4Requirements.Tests.Services
         }
 
         [Test]
+        public async Task VerifyThatClearingAnItemDescriptionFallsBackToTheSuggestedOne()
+        {
+            var vandVItem = new Requirement(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = "VNV_REQ_1_1", Name = "Verify endurance", Owner = this.domain };
+            vandVItem.Definition.Add(new Definition(Guid.NewGuid(), this.assembler.Cache, this.uri) { LanguageCode = CultureInfoUtility.DefaultCultureName, Content = "the description being cleared" });
+            this.specification.Requirement.Add(vandVItem);
+
+            var relationship = new BinaryRelationship(Guid.NewGuid(), this.assembler.Cache, this.uri) { Source = vandVItem, Target = this.requirement, Owner = this.domain };
+            relationship.Category.Add(this.srdl.DefinedCategory.Single(x => x.ShortName == VandVCategory.Verifies));
+            this.iteration.Relationship.Add(relationship);
+
+            this.assembler.Cache.TryAdd(new CacheKey(vandVItem.Iid, this.iteration.Iid), new Lazy<Thing>(() => vandVItem));
+            this.assembler.Cache.TryAdd(new CacheKey(relationship.Iid, this.iteration.Iid), new Lazy<Thing>(() => relationship));
+
+            var attributes = new Dictionary<string, string> { { VandVParameter.Description, string.Empty } };
+
+            await this.creator.UpdateAsync(this.session.Object, vandVItem, "VNV_REQ_1_1", "Verify endurance", this.domain, attributes, VandVCategory.Verifies);
+
+            var definitions = this.capturedOperationContainer.Operations.Select(o => o.ModifiedThing).OfType<DTO.Definition>().ToList();
+
+            Assert.That(
+                definitions.Any(x => x.Content == "Verify REQ-1: A requirement"),
+                Is.True,
+                "an item left without a definition could no longer be saved from the stock Requirement dialog");
+        }
+
+        [Test]
         public void VerifyThatOnlyTheDefinitionIsReadAsTheDescription()
         {
             // the description parameter type is no longer seeded, this is the storage a model written before

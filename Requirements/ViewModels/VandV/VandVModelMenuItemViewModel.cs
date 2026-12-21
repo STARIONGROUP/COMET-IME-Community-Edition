@@ -211,7 +211,7 @@ namespace CDP4Requirements.ViewModels
         /// <summary>
         /// Offers to move the descriptions of a model built before gh1565 out of their
         /// <see cref="CDP4Common.EngineeringModelData.SimpleParameterValue"/> and into the
-        /// <see cref="CDP4Common.CommonData.Definition"/> they belong in, over every open iteration of the model.
+        /// <see cref="CDP4Common.CommonData.Definition"/> they belong in, over every open iteration that is not frozen.
         /// </summary>
         /// <returns>true when something was offered, so that the caller leaves the reporting to this method.</returns>
         /// <remarks>
@@ -219,8 +219,9 @@ namespace CDP4Requirements.ViewModels
         /// in <see cref="ExecuteSetUpVnV"/> once the models that need it have been through it.
         /// </remarks>
         private async Task<bool> OfferDescriptionMigration()
-        {
-            var outstanding = this.model.Iteration.Sum(iteration => VandVDescriptionMigration.QueryOutstanding(iteration).Count);
+        { 
+            var iterations = this.model.Iteration.Where(VandVDescriptionMigration.IsMigratable).ToList();
+            var outstanding = iterations.Sum(iteration => VandVDescriptionMigration.QueryOutstanding(iteration).Count);
 
             if (outstanding == 0)
             {
@@ -238,23 +239,35 @@ namespace CDP4Requirements.ViewModels
                 return true;
             }
 
-            try
-            {
-                var migration = new VandVDescriptionMigration();
-                var migrated = 0;
+            var migration = new VandVDescriptionMigration();
+            var migrated = 0;
+            var failures = new List<string>();
 
-                // over a copy: the write echo re-assembles the model, which modifies the collection being iterated
-                foreach (var iteration in this.model.Iteration.ToList())
+            // one iteration failing must not strand the ones after it, which would stay unmigrated and blocked
+            foreach (var iteration in iterations)
+            {
+                try
                 {
                     migrated += await migration.MigrateAsync(this.session, iteration);
                 }
+                catch (Exception ex)
+                {
+                    failures.Add($"{iteration.IterationSetup?.IterationNumber.ToString() ?? iteration.Iid.ToString()}: {ex.Message}");
+                }
+            }
 
-                DXMessageBox.Show($"{migrated} description(s) have been moved to the requirement definition.", Caption, MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
+            var message = $"{migrated} description(s) have been moved to the requirement definition.";
+
+            if (failures.Count > 0)
             {
-                DXMessageBox.Show("The descriptions could not be moved:\n\n" + ex.Message, Caption, MessageBoxButton.OK, MessageBoxImage.Error);
+                message += $"\n\nThese iterations could not be migrated:\n\n{string.Join("\n", failures)}";
             }
+
+            DXMessageBox.Show(
+                message,
+                Caption,
+                MessageBoxButton.OK,
+                failures.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
 
             return true;
         }

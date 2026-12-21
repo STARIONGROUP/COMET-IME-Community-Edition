@@ -221,7 +221,7 @@ namespace CDP4Requirements.Services
                 {
                     var itemClone = item.Clone(true);
 
-                    VandVDescription.Write(itemClone, VandVParameter.Description, newDescription, transaction);
+                    VandVDescription.Write(itemClone, newDescription, transaction);
                     transaction.CreateOrUpdate(itemClone);
                 }
             }
@@ -249,13 +249,17 @@ namespace CDP4Requirements.Services
         /// <returns>The items to update, empty when nothing would change.</returns>
         /// <remarks>
         /// An item whose description was rewritten by hand has diverged on purpose and is left alone, so that
-        /// re-describing a campaign cannot silently discard what somebody wrote about one item of it (gh1565).
+        /// re-describing a campaign cannot silently discard what somebody wrote about one item of it. Clearing the
+        /// activity's description cascades nothing at all, since that would leave its items with no definition
+        /// and therefore unsavable from the stock Requirement dialog (gh1565).
         /// </remarks>
         public static IReadOnlyList<Requirement> QueryDescriptionCascadeCandidates(Iteration iteration, Requirement activity, string newDescription)
         {
             var activityDescription = VandVCoverageQuery.Attribute(activity, VandVParameter.Description);
 
-            return IsSameDescription(activityDescription, newDescription)
+            // clearing the activity's description cascades nothing: it would leave its items with no definition at
+            // all, which is the state this whole feature exists to prevent
+            return string.IsNullOrWhiteSpace(newDescription) || IsSameDescription(activityDescription, newDescription)
                 ? new List<Requirement>()
                 : VandVActivityQuery.QueryPerformedItems(iteration, activity)
                     .Where(item => FollowsActivityDescription(item, activityDescription, newDescription))

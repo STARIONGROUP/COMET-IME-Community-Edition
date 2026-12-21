@@ -510,6 +510,34 @@ namespace CDP4Requirements.Tests.Services
         }
 
         [Test]
+        public async Task VerifyThatClearingTheActivityDescriptionCascadesNothing()
+        {
+            var activity = this.AddActivity("ACT_1");
+            this.SetDescription(activity, "the old campaign description");
+
+            var following = this.AddVnVItem("VNV_REQ_1_1");
+            this.SetDescription(following, "the old campaign description");
+            this.AddPerformedByRelationship(following, activity);
+
+            var attributes = new Dictionary<string, string> { { VandVParameter.Description, string.Empty } };
+
+            Assert.That(
+                VandVActivityWriter.QueryDescriptionCascadeCandidates(this.iteration, activity, string.Empty),
+                Is.Empty,
+                "cascading a blank would leave the items with no definition, which is what this feature exists to prevent");
+
+            await this.writer.UpdateAsync(this.session.Object, activity, "ACT_1", "ACT_1", this.domain, attributes, null, true);
+
+            var deleted = this.capturedOperationContainer.Operations
+                .Where(o => o.OperationKind == OperationKind.Delete)
+                .Select(o => o.ModifiedThing)
+                .OfType<DTO.Definition>()
+                .ToList();
+
+            Assert.That(deleted, Has.Count.EqualTo(1), "only the activity's own description is cleared");
+        }
+
+        [Test]
         public async Task VerifyThatUpdateDoesNotCascadeTheDescriptionUnlessAsked()
         {
             var activity = this.AddActivity("ACT_1");

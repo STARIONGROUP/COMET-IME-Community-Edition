@@ -81,16 +81,15 @@ namespace CDP4Requirements.Services
         /// an existing one.
         /// </summary>
         /// <param name="thing">The V&amp;V item, activity or step, or a clone of it.</param>
-        /// <param name="parameterTypeShortName">The short-name of the descriptive attribute being written.</param>
         /// <param name="content">The prose, empty to remove it.</param>
         /// <param name="transaction">The <see cref="ThingTransaction"/> the write is registered on.</param>
         /// <remarks>
-        /// A value written before the move to <see cref="DefinedThing.Definition"/> is dropped here, so that editing a
-        /// thing migrates it and the two storages can never contradict one another.
+        /// Every value written before the move to <see cref="DefinedThing.Definition"/> is dropped here, so that
+        /// editing a thing migrates it and the two storages can never contradict one another.
         /// </remarks>
-        public static void Write(Requirement thing, string parameterTypeShortName, string content, IThingTransaction transaction)
+        public static void Write(Requirement thing, string content, IThingTransaction transaction)
         {
-            RemoveLegacyParameterValue(thing, parameterTypeShortName, transaction);
+            RemoveLegacyParameterValues(thing, transaction);
 
             var existing = thing.Definition.FirstOrDefault();
 
@@ -127,23 +126,23 @@ namespace CDP4Requirements.Services
         }
 
         /// <summary>
-        /// Removes the <see cref="SimpleParameterValue"/> a descriptive attribute was stored in before it moved to the
-        /// <see cref="DefinedThing.Definition"/>.
+        /// Removes every <see cref="SimpleParameterValue"/> a description was stored in before it moved to the
+        /// <see cref="DefinedThing.Definition"/>, not only the first: a thing carrying more than one of them would
+        /// otherwise keep one that nothing reads any more.
         /// </summary>
         /// <param name="thing">The V&amp;V item, activity or step, or a clone of it.</param>
-        /// <param name="parameterTypeShortName">The short-name of the descriptive attribute being written.</param>
-        /// <param name="transaction">The <see cref="ThingTransaction"/> the delete is registered on.</param>
-        private static void RemoveLegacyParameterValue(Requirement thing, string parameterTypeShortName, IThingTransaction transaction)
+        /// <param name="transaction">The <see cref="ThingTransaction"/> the deletes are registered on.</param>
+        private static void RemoveLegacyParameterValues(Requirement thing, IThingTransaction transaction)
         {
-            var legacy = thing.ParameterValue.FirstOrDefault(x => x.ParameterType != null && x.ParameterType.ShortName == parameterTypeShortName);
+            var legacyValues = thing.ParameterValue
+                .Where(parameterValue => IsDescriptionParameter(parameterValue.ParameterType?.ShortName))
+                .ToList();
 
-            if (legacy == null)
+            foreach (var legacy in legacyValues)
             {
-                return;
+                thing.ParameterValue.Remove(legacy);
+                transaction.Delete(legacy.Clone(false), thing);
             }
-
-            thing.ParameterValue.Remove(legacy);
-            transaction.Delete(legacy.Clone(false), thing);
         }
     }
 }
