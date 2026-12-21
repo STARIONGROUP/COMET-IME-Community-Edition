@@ -52,13 +52,36 @@ namespace CDP4Composition.ViewModels
         /// </summary>
         /// <param name="thingToDelete">The <see cref="Thing"/> to delete</param>
         public ConfirmationDialogViewModel(Thing thingToDelete)
+            : this(thingToDelete, "Delete Item", "Are you sure you want to delete this item?")
         {
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="ConfirmationDialogViewModel"/> class
+        /// </summary>
+        /// <param name="thing">The <see cref="Thing"/> the confirmed action applies to</param>
+        /// <param name="title">The title of the dialog</param>
+        /// <param name="message">The question asked in the dialog</param>
+        public ConfirmationDialogViewModel(Thing thing, string title, string message)
+        {
+            this.Title = title;
+            this.Message = message;
             this.YesCommand = ReactiveCommandCreator.Create(this.ExecuteYesCommand);
             this.NoCommand = ReactiveCommandCreator.Create(this.ExecuteNoCommand);
 
             var converter = new CamelCaseToSpaceConverter();
-            this.DeletedThingText = (string)converter.Convert(thingToDelete.ClassKind, null, null, null);
+            this.DeletedThingText = (string)converter.Convert(thing.ClassKind, null, null, null);
         }
+
+        /// <summary>
+        /// Gets the title of the dialog
+        /// </summary>
+        public string Title { get; }
+
+        /// <summary>
+        /// Gets the question asked in the dialog
+        /// </summary>
+        public string Message { get; }
 
         /// <summary>
         /// Gets or sets the text of the deleted thing

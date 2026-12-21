@@ -46,6 +46,7 @@ namespace ProductTree.Tests
     using CDP4Composition.Navigation;
     using CDP4Composition.Navigation.Interfaces;
     using CDP4Composition.Services.NestedElementTreeService;
+    using CDP4Composition.ViewModels;
 
     using CDP4Dal;
     using CDP4Dal.Events;
@@ -658,6 +659,68 @@ namespace ProductTree.Tests
 
             Assert.IsFalse(editDefinition.CanExecute);
             Assert.IsFalse(editDefinition.MenuCommand.CanExecute(null));
+        }
+
+        [Test]
+        public async Task VerifyRemoveUsageFromOption()
+        {
+            var vm = new ProductTreeViewModel(this.option, this.session.Object, this.thingDialogNavigationService.Object, this.panelNavigationService.Object, this.dialogNavigationService.Object, null);
+            await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
+
+            var elementUsage = new ElementUsage(Guid.NewGuid(), this.assembler.Cache, this.uri)
+            {
+                Container = this.elementDef,
+                ElementDefinition = new ElementDefinition(Guid.NewGuid(), this.assembler.Cache, this.uri) { Container = this.iteration }
+            };
+
+            vm.SelectedThing = vm.TopElement.Single();
+            vm.PopulateContextMenu();
+
+            Assert.That(vm.ContextMenu.Select(x => x.Header), Has.No.Member("Remove Usage from this Option"));
+            Assert.That(((ICommand)vm.RemoveUsageFromOptionCommand).CanExecute(null), Is.False);
+
+            await vm.RemoveUsageFromOptionCommand.Execute();
+            this.session.Verify(x => x.Write(It.IsAny<OperationContainer>()), Times.Never);
+
+            vm.SelectedThing = new ElementUsageRowViewModel(elementUsage, this.option, this.session.Object, null);
+            vm.PopulateContextMenu();
+
+            var removeItem = vm.ContextMenu.Single(x => x.Header == "Remove Usage from this Option");
+            Assert.That(removeItem.MenuCommand, Is.SameAs(vm.RemoveUsageFromOptionCommand));
+            Assert.That(((ICommand)vm.RemoveUsageFromOptionCommand).CanExecute(null), Is.True);
+
+            await vm.RemoveUsageFromOptionCommand.Execute();
+
+            this.session.Verify(
+                x => x.Write(It.Is<OperationContainer>(container => container.Operations.Any(
+                    operation => operation.ModifiedThing.Iid == elementUsage.Iid
+                                 && ((CDP4Common.DTO.ElementUsage)operation.ModifiedThing).ExcludeOption.Contains(this.option.Iid)))),
+                Times.Once);
+
+            this.dialogNavigationService.Verify(x => x.NavigateModal(It.IsAny<ConfirmationDialogViewModel>()), Times.Once);
+
+            this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<IDialogViewModel>())).Returns(new BaseDialogResult(false));
+            await vm.RemoveUsageFromOptionCommand.Execute();
+            this.session.Verify(x => x.Write(It.IsAny<OperationContainer>()), Times.Once);
+
+            this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<IDialogViewModel>())).Returns((IDialogResult)null);
+            await vm.RemoveUsageFromOptionCommand.Execute();
+            this.session.Verify(x => x.Write(It.IsAny<OperationContainer>()), Times.Once);
+
+            this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<IDialogViewModel>())).Returns(new BaseDialogResult(true));
+            elementUsage.ExcludeOption.Add(this.option);
+            vm.SelectedThing = new ElementUsageRowViewModel(elementUsage, this.option, this.session.Object, null);
+
+            Assert.That(((ICommand)vm.RemoveUsageFromOptionCommand).CanExecute(null), Is.False);
+
+            await vm.RemoveUsageFromOptionCommand.Execute();
+            this.session.Verify(x => x.Write(It.IsAny<OperationContainer>()), Times.Once);
+
+            elementUsage.ExcludeOption.Remove(this.option);
+            this.permissionService.Setup(x => x.CanWrite(elementUsage)).Returns(false);
+            vm.SelectedThing = new ElementUsageRowViewModel(elementUsage, this.option, this.session.Object, null);
+
+            Assert.That(((ICommand)vm.RemoveUsageFromOptionCommand).CanExecute(null), Is.False);
         }
 
         [Test]
