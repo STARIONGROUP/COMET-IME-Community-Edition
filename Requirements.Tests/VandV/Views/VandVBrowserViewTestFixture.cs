@@ -47,7 +47,7 @@ namespace CDP4Requirements.Tests.Views
     [Apartment(ApartmentState.STA)]
     public class VandVBrowserViewTestFixture
     {
-        private static readonly string[] RequirementColumns = ["Definition", "Categories", "CategoryList", "Owner"];
+        private static readonly string[] RequirementColumns = ["Definition", "Categories", "CategoryList", "Owner", "RequirementOwner"];
 
         [Test]
         public void VerifyThatTheViewLoadsAndMeasures()

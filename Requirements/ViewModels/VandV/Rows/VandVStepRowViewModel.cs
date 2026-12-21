@@ -26,12 +26,14 @@
 namespace CDP4Requirements.ViewModels.Rows
 {
     using System;
+    using System.Collections.Generic;
 
     using CDP4Requirements.Rdl;
     using CDP4Requirements.Services;
 
     using CDP4Common.CommonData;
     using CDP4Common.EngineeringModelData;
+    using CDP4Common.SiteDirectoryData;
 
     using CDP4Composition.Mvvm;
 
@@ -140,6 +142,22 @@ namespace CDP4Requirements.ViewModels.Rows
             get => this.stepResult;
             private set => this.RaiseAndSetIfChanged(ref this.stepResult, value);
         }
+
+        /// <summary>
+        /// Gets the categories of the requirement the owning V&amp;V item covers, read by the "Member of Category"
+        /// filter.
+        /// </summary>
+        /// <remarks>
+        /// The tree filters in <c>ParentBranch</c> mode, where a child row is kept only when it matches on its own, so
+        /// without this a category filter would prune the procedure out of the requirements it matches.
+        /// </remarks>
+        public List<Category> CategoryList => (this.ContainerViewModel as VandVItemRowViewModel)?.CategoryList;
+
+        /// <summary>
+        /// Gets the owner of the requirement the owning V&amp;V item covers, read by the hidden "Requirement Owner"
+        /// column.
+        /// </summary>
+        public string RequirementOwner => (this.ContainerViewModel as VandVItemRowViewModel)?.RequirementOwner;
 
         /// <summary>
         /// Refreshes the projected properties when the underlying step changes.

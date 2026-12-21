@@ -1102,6 +1102,14 @@ namespace CDP4Requirements.ViewModels
                     }));
 
             this.Disposables.Add(
+                this.CDPMessageBus.Listen<ObjectChangedEvent>(typeof(Definition))
+                    .Where(x => x.EventKind == EventKind.Updated)
+                    .Select(x => x.ChangedThing.Container as Requirement)
+                    .Where(this.BelongsToThisIteration)
+                    .ObserveOn(RxApp.MainThreadScheduler)
+                    .Subscribe(this.OnRequirementDefinitionChanged));
+
+            this.Disposables.Add(
                 this.CDPMessageBus.Listen<ObjectChangedEvent>(typeof(SimpleParameterValue))
                     .Where(x => x.EventKind == EventKind.Updated && x.ChangedThing.GetContainerOfType<Iteration>() == this.Thing)
                     .Select(x => x.ChangedThing as SimpleParameterValue)
@@ -1164,6 +1172,21 @@ namespace CDP4Requirements.ViewModels
             }
 
             this.Rebuild();
+        }
+
+        /// <summary>
+        /// Reacts to the text of a requirement's definition being edited, refreshing the rows that project it.
+        /// </summary>
+        /// <param name="requirement">The requirement whose definition changed.</param>
+        /// <remarks>
+        /// Editing only the text updates the contained <see cref="Definition"/>, not the <see cref="Requirement"/>, so
+        /// no row hears about it: the Definition column, and any search over it, would otherwise keep the old text
+        /// until the panel was rebuilt.
+        /// </remarks>
+        private void OnRequirementDefinitionChanged(Requirement requirement)
+        {
+            this.requirementRows.FirstOrDefault(row => row.Thing == requirement)?.RefreshAttributes();
+            this.RefreshItemRows(requirement);
         }
 
         /// <summary>

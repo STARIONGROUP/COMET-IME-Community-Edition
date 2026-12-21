@@ -151,6 +151,13 @@ namespace CDP4Requirements.ViewModels.Rows
         }
 
         /// <summary>
+        /// Gets the owner the hidden "Requirement Owner" column filters on, which for a requirement row is its own.
+        /// The coverage rows beneath it answer with this same owner, so filtering the register down to one domain's
+        /// requirements keeps the coverage underneath them whatever domain executes it.
+        /// </summary>
+        public string RequirementOwner => this.Owner;
+
+        /// <summary>
         /// Gets the coverage summary, how many V&amp;V items cover this requirement and where they stand, or
         /// "Not covered".
         /// </summary>
@@ -170,6 +177,15 @@ namespace CDP4Requirements.ViewModels.Rows
         /// requirement is not verified.
         /// </summary>
         public bool IsVerified => this.RollUp.Total > 0 && this.RollUp.Passed == this.RollUp.Total;
+
+        /// <summary>
+        /// Re-reads the projected properties from the <see cref="Requirement"/>. Called by the browser when something
+        /// the row projects but does not itself raise a change for, such as the text of its definition, is edited.
+        /// </summary>
+        public void RefreshAttributes()
+        {
+            this.SetProperties();
+        }
 
         /// <summary>
         /// Refreshes the coverage summary from the current child rows.

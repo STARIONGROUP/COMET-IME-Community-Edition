@@ -26,6 +26,7 @@
 namespace CDP4Requirements.ViewModels.Rows
 {
     using System;
+    using System.Collections.Generic;
     using System.Linq;
     using System.Threading.Tasks;
 
@@ -34,6 +35,7 @@ namespace CDP4Requirements.ViewModels.Rows
 
     using CDP4Common.CommonData;
     using CDP4Common.EngineeringModelData;
+    using CDP4Common.SiteDirectoryData;
 
     using CDP4Composition.DragDrop;
     using CDP4Composition.Mvvm;
@@ -333,6 +335,22 @@ namespace CDP4Requirements.ViewModels.Rows
             get => this.owner;
             private set => this.RaiseAndSetIfChanged(ref this.owner, value);
         }
+
+        /// <summary>
+        /// Gets the categories of the requirement this item covers, read by the "Member of Category" filter.
+        /// </summary>
+        /// <remarks>
+        /// The tree filters in <c>ParentBranch</c> mode, where a child row is kept only when it matches on its own, so
+        /// without this a category filter would leave the requirements it matches stripped of the very coverage the
+        /// register exists to show.
+        /// </remarks>
+        public List<Category> CategoryList => (this.ContainerViewModel as RequirementCoverageRowViewModel)?.CategoryList;
+
+        /// <summary>
+        /// Gets the owner of the requirement this item covers, read by the hidden "Requirement Owner" column. The
+        /// visible <see cref="Owner"/> column keeps showing the domain that owns the item itself.
+        /// </summary>
+        public string RequirementOwner => (this.ContainerViewModel as RequirementCoverageRowViewModel)?.Owner;
 
         /// <summary>
         /// Accepts a <see cref="ParameterOrOverrideBase"/> dragged from the Element Definitions browser, so a V&amp;V

@@ -35,6 +35,7 @@ namespace CDP4Requirements.Tests.ViewModels
     using System.Windows;
     using System.Windows.Input;
 
+    using CDP4Requirements.Rdl;
     using CDP4Requirements.Services;
     using CDP4Requirements.ViewModels;
     using CDP4Requirements.ViewModels.Rows;
@@ -205,7 +206,8 @@ namespace CDP4Requirements.Tests.ViewModels
             var functional = new Category(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = "FUNC", Name = "Functional" };
             var requirement = this.AddRequirement("REQ-1", false);
             requirement.Category.Add(functional);
-            requirement.Definition.Add(new Definition(Guid.NewGuid(), this.assembler.Cache, this.uri) { LanguageCode = "en-GB", Content = "the requirement text" });
+            var definition = new Definition(Guid.NewGuid(), this.assembler.Cache, this.uri) { LanguageCode = "en-GB", Content = "the requirement text" };
+            requirement.Definition.Add(definition);
 
             var browser = this.CreateBrowser();
             var row = browser.RequirementRows.Single();
@@ -213,9 +215,76 @@ namespace CDP4Requirements.Tests.ViewModels
             Assert.Multiple(() =>
             {
                 Assert.That(row.Owner, Is.EqualTo("SYS"));
+                Assert.That(row.RequirementOwner, Is.EqualTo("SYS"), "the hidden column the owner filter reads");
                 Assert.That(row.Categories, Is.EqualTo("Functional"));
                 Assert.That(row.CategoryList, Is.EqualTo(new[] { functional }), "the hidden column the category filter operator reads");
                 Assert.That(row.Definition, Is.EqualTo("the requirement text"));
+            });
+
+            definition.Content = "the edited requirement text";
+            this.revision.Set(this.iteration, 20);
+            this.revision.Set(definition, 20);
+            this.messageBus.SendObjectChangeEvent(definition, EventKind.Updated);
+
+            Assert.That(row.Definition, Is.EqualTo("the edited requirement text"), "editing only the text updates the Definition, not the Requirement, so the row must listen for it too");
+        }
+
+        [Test]
+        public void VerifyThatCoverageRowsAnswerWithTheCoveredRequirementsCategoriesAndOwner()
+        {
+            var functional = new Category(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = "FUNC", Name = "Functional" };
+            var requirement = this.AddRequirement("REQ-1", false);
+            requirement.Category.Add(functional);
+
+            var item = this.AddRequirement("VNV-1", true);
+            item.Owner = new DomainOfExpertise(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "other", ShortName = "AOCS" };
+            this.AddVerifiesRelationship(item, requirement);
+
+            var step = this.AddStep(item, "VNV-1_S01");
+
+            var browser = this.CreateBrowser();
+            var itemRow = browser.RequirementRows.Single().ContainedRows.OfType<VandVItemRowViewModel>().Single();
+            var stepRow = itemRow.ContainedRows.OfType<VandVStepRowViewModel>().Single();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(itemRow.CategoryList, Is.EqualTo(new[] { functional }), "the register filters in ParentBranch mode, so a coverage row is pruned unless it matches the category filter on its own");
+                Assert.That(stepRow.CategoryList, Is.EqualTo(new[] { functional }), "and so is a procedure step");
+                Assert.That(itemRow.RequirementOwner, Is.EqualTo("SYS"), "an owner filter must keep the coverage of the requirements it matches");
+                Assert.That(stepRow.RequirementOwner, Is.EqualTo("SYS"));
+                Assert.That(itemRow.Owner, Is.EqualTo("AOCS"), "the visible Owner column still shows the domain that owns the item itself");
+            });
+        }
+
+        [Test]
+        public void VerifyThatChangingThePerformedByLinkRefreshesTheItemRowItTouches()
+        {
+            var requirement = this.AddRequirement("REQ-1", false);
+            var item = this.AddRequirement("VNV-1", true);
+            this.AddVerifiesRelationship(item, requirement);
+
+            var activity = new Requirement(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = "ACT-1", Name = "activity", Owner = this.domain };
+            activity.Category.Add(new Category(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = VandVCategory.VnVActivity, Name = "VnV Activity" });
+            this.SetAttribute(activity, VandVParameter.Stage, "CDR");
+            this.specification.Requirement.Add(activity);
+
+            var browser = this.CreateBrowser();
+            var itemRow = browser.RequirementRows.Single().ContainedRows.OfType<VandVItemRowViewModel>().Single();
+
+            Assert.That(itemRow.ActivityNumber, Is.Null.Or.Empty, "the item performs no activity yet");
+
+            var performedBy = new BinaryRelationship(Guid.NewGuid(), this.assembler.Cache, this.uri) { Source = item, Target = activity };
+            performedBy.Category.Add(new Category(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = VandVCategory.PerformedBy, Name = "performed by" });
+            this.iteration.Relationship.Add(performedBy);
+            this.revision.Set(this.iteration, 20);
+            this.revision.Set(performedBy, 20);
+            this.messageBus.SendObjectChangeEvent(performedBy, EventKind.Added);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(browser.RequirementRows.Single().ContainedRows.OfType<VandVItemRowViewModel>().Single(), Is.SameAs(itemRow), "the item list did not change, so the row is kept rather than rebuilt");
+                Assert.That(itemRow.ActivityNumber, Is.EqualTo("ACT-1"), "a kept row still re-projects: RowViewModelBase refreshes every row on any Relationship change");
+                Assert.That(itemRow.Stage, Is.EqualTo("CDR"), "together with every attribute the performing activity supplies");
             });
         }
 
@@ -636,6 +705,20 @@ namespace CDP4Requirements.Tests.ViewModels
             var relationship = new BinaryRelationship(Guid.NewGuid(), this.assembler.Cache, this.uri) { Source = source, Target = target };
             relationship.Category.Add(this.verifiesCategory);
             this.iteration.Relationship.Add(relationship);
+        }
+
+        private Requirement AddStep(Requirement item, string shortName)
+        {
+            var step = new Requirement(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = shortName, Name = shortName, Owner = this.domain };
+            step.Category.Add(new Category(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = VandVCategory.VnVStep });
+            this.SetAttribute(step, VandVParameter.StepNumber, "1");
+            this.specification.Requirement.Add(step);
+
+            var link = new BinaryRelationship(Guid.NewGuid(), this.assembler.Cache, this.uri) { Source = item, Target = step };
+            link.Category.Add(new Category(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = VandVCategory.HasStep });
+            this.iteration.Relationship.Add(link);
+
+            return step;
         }
 
         private void AddSimpleParameterValue(Requirement requirement, string parameterTypeShortName, string value)

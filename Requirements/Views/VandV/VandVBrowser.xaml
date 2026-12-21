@@ -156,11 +156,7 @@
                 <dxg:TreeListColumn FieldName="ShortName" Header="Short Name" Width="170" Fixed="Left" />
                 <dxg:TreeListColumn FieldName="Name" Header="Name" Width="230" />
                 <dxg:TreeListColumn FieldName="Coverage" Header="Coverage" Width="110" />
-                <dxg:TreeListColumn FieldName="Owner" Header="Owner" Width="80">
-                    <dxmvvm:Interaction.Behaviors>
-                        <behaviors:FilterOperatorBehavior CustomFilterOperatorType="DistinctValues" ItemsSource="{Binding SpecificationRows}" />
-                    </dxmvvm:Interaction.Behaviors>
-                </dxg:TreeListColumn>
+                <dxg:TreeListColumn FieldName="Owner" Header="Owner" Width="80" AllowColumnFiltering="False" />
                 <dxg:TreeListColumn FieldName="Method" Header="Method" Width="110" Visible="{Binding DataContext.SelectedView.ShowsPlanning, RelativeSource={RelativeSource AncestorType=dxg:TreeListControl}}" />
                 <dxg:TreeListColumn FieldName="Stage" Header="Stage" Width="80" Visible="{Binding DataContext.SelectedView.ShowsPlanning, RelativeSource={RelativeSource AncestorType=dxg:TreeListControl}}" />
                 <dxg:TreeListColumn FieldName="Level" Header="Level" Width="110" Visible="{Binding DataContext.SelectedView.ShowsPlanning, RelativeSource={RelativeSource AncestorType=dxg:TreeListControl}}" />
@@ -182,9 +178,18 @@
                 <dxg:TreeListColumn FieldName="EvidenceReference" Header="Evidence" Width="140" Visible="{Binding DataContext.SelectedView.ShowsExecution, RelativeSource={RelativeSource AncestorType=dxg:TreeListControl}}" />
                 <dxg:TreeListColumn FieldName="Categories" Header="Categories" Width="140" AllowColumnFiltering="False" />
                 <dxg:TreeListColumn FieldName="Definition" Header="Definition" Width="300" />
+                <!--  The register filters in ParentBranch mode, so a row is kept only when it matches on its own. These
+                      two hidden columns answer with the covered requirement's categories and owner on the coverage rows
+                      as well, so a filter leaves the requirements it matches with their coverage intact rather than
+                      stripped bare (gh1552). The visible Owner and Categories columns go on showing each row's own.  -->
                 <dxg:TreeListColumn FieldName="CategoryList" Header="Category" Visible="False" ShowInColumnChooser="False">
                     <dxmvvm:Interaction.Behaviors>
                         <behaviors:FilterOperatorBehavior CustomFilterOperatorType="Category" ItemsSource="{Binding SpecificationRows}" />
+                    </dxmvvm:Interaction.Behaviors>
+                </dxg:TreeListColumn>
+                <dxg:TreeListColumn FieldName="RequirementOwner" Header="Requirement Owner" Visible="False" ShowInColumnChooser="False">
+                    <dxmvvm:Interaction.Behaviors>
+                        <behaviors:FilterOperatorBehavior CustomFilterOperatorType="DistinctValues" ItemsSource="{Binding SpecificationRows}" />
                     </dxmvvm:Interaction.Behaviors>
                 </dxg:TreeListColumn>
             </dxg:TreeListControl.Columns>
