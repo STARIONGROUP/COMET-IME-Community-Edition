@@ -28,7 +28,9 @@ namespace CDP4Composition.Tests.Mvvm.Behaviours
     using System;
     using System.Collections.Generic;
     using System.ComponentModel;
+    using System.Linq;
     using System.Threading;
+    using System.Windows;
 
     using CDP4Common.SiteDirectoryData;
 
@@ -134,6 +136,49 @@ namespace CDP4Composition.Tests.Mvvm.Behaviours
             Assert.That(Text(combined), Does.Contain("Name"));
         }
 
+        [Test]
+        public void VerifyThatATreeListFiltersOnASingleEnumerationValue()
+        {
+            var medium = new EnumerationValueDefinition(Guid.NewGuid(), null, new Uri("http://test.com")) { Name = "medium", ShortName = "m" };
+
+            var rows = new List<TestRow>
+            {
+                new TestRow { Name = "single", Manual = this.high },
+                new TestRow { Name = "pair", Manual = new List<EnumerationValueDefinition> { this.high, this.low } },
+                new TestRow { Name = "other pair", Manual = new List<EnumerationValueDefinition> { this.low, medium } },
+                new TestRow { Name = "text", Manual = "a text value" }
+            };
+
+            this.treeListControl.ItemsSource = rows;
+            this.treeListControl.Measure(new Size(800, 600));
+            this.treeListControl.Arrange(new Rect(0, 0, 800, 600));
+            this.treeListControl.UpdateLayout();
+
+            this.behavior.Attach(this.column);
+
+            this.treeListControl.FilterCriteria = new BinaryOperator("Manual", "high", BinaryOperatorType.Equal);
+            this.treeListControl.UpdateLayout();
+
+            Assert.That(this.VisibleRowNames(), Is.EqualTo(new[] { "single", "pair" }));
+
+            this.treeListControl.FilterCriteria = new BinaryOperator("Manual", "medium", BinaryOperatorType.Equal);
+            this.treeListControl.UpdateLayout();
+
+            Assert.That(this.VisibleRowNames(), Is.EqualTo(new[] { "other pair" }));
+
+            this.treeListControl.FilterCriteria = new BinaryOperator("Manual", "a text value", BinaryOperatorType.Equal);
+            this.treeListControl.UpdateLayout();
+
+            Assert.That(this.VisibleRowNames(), Is.EqualTo(new[] { "text" }));
+        }
+
+        private IReadOnlyList<string> VisibleRowNames()
+        {
+            return Enumerable.Range(0, this.treeListControl.VisibleRowCount)
+                .Select(x => ((TestRow)this.treeListControl.GetRow(this.treeListControl.GetRowHandleByVisibleIndex(x))).Name)
+                .ToList();
+        }
+
         private static bool Fits(CriteriaOperator criteria, string manual)
         {
             var row = new TestRow { Manual = manual };
@@ -148,7 +193,7 @@ namespace CDP4Composition.Tests.Mvvm.Behaviours
 
         private class TestRow
         {
-            public string Manual { get; set; }
+            public object Manual { get; set; }
 
             public string Name { get; set; }
         }
