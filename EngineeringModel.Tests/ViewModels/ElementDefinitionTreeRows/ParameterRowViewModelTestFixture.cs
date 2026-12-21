@@ -436,6 +436,47 @@ namespace CDP4EngineeringModel.Tests.ViewModels.ElementDefinitionTreeRows
         }
 
         [Test]
+        public void VerifyThatInlineEditOfAnEnumerationParameterKeepsTheShortNameAsComputed()
+        {
+            var yes = new EnumerationValueDefinition(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "Yes", ShortName = "Y" };
+            var no = new EnumerationValueDefinition(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "No", ShortName = "N" };
+            var enumerationParameterType = new EnumerationParameterType(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "YesNo", ShortName = "YesNo" };
+            enumerationParameterType.ValueDefinition.Add(yes);
+            enumerationParameterType.ValueDefinition.Add(no);
+
+            this.parameter.ParameterType = enumerationParameterType;
+            this.parameter.IsOptionDependent = false;
+            this.parameter.StateDependence = null;
+
+            var valueSet = new ParameterValueSet(Guid.NewGuid(), this.assembler.Cache, this.uri)
+            {
+                Computed = new ValueArray<string>(new List<string> { "Y" }),
+                Manual = new ValueArray<string>(new List<string> { "Y" }),
+                Reference = new ValueArray<string>(new List<string> { "-" }),
+                Formula = new ValueArray<string>(new List<string> { "-" }),
+                Published = new ValueArray<string>(new List<string> { "Y" }),
+                ValueSwitch = ParameterSwitchKind.COMPUTED
+            };
+
+            this.parameter.ValueSet.Add(valueSet);
+
+            var row = new ParameterRowViewModel(this.parameter, this.session.Object, null, false);
+            Assert.That(row.Computed, Is.EqualTo("Yes"));
+
+            CDP4Common.DTO.ParameterValueSet writtenValueSet = null;
+
+            this.session.Setup(x => x.Write(It.IsAny<OperationContainer>()))
+                .Callback<OperationContainer>(x => writtenValueSet = (CDP4Common.DTO.ParameterValueSet)x.Operations.Single().ModifiedThing)
+                .Returns(Task.CompletedTask);
+
+            row.Manual = new ReactiveList<EnumerationValueDefinition> { no };
+            row.CreateCloneAndWrite(row.Manual, "Manual");
+
+            Assert.That(writtenValueSet.Manual[0], Is.EqualTo("N"));
+            Assert.That(writtenValueSet.Computed[0], Is.EqualTo("Y"));
+        }
+
+        [Test]
         public void VerifyThatUpdatePropertiesDoesNotThrowWhenTheIterationIsNotOpen()
         {
              this.parameter.ParameterSubscription.Add(new ParameterSubscription(Guid.NewGuid(), this.assembler.Cache, this.uri) { Owner = this.someotherDomain });

@@ -358,10 +358,14 @@ namespace CDP4EngineeringModel.ViewModels
             {
                 this.Value = this.GetStringDisplayFromValueSet(valueSet.ActualValue, true);
                 this.Formula = this.GetStringDisplayFromValueSet(valueSet.Formula, false);
-                this.Computed = this.GetStringDisplayFromValueSet(valueSet.Computed, true);
+                this.Computed = this.GetObjectDisplayFromValueSet(valueSet.Computed) is EnumerationValueDefinition enumerationValueDefinition
+                    ? enumerationValueDefinition.Name
+                    : this.GetStringDisplayFromValueSet(valueSet.Computed, true);
                 this.Manual = this.GetObjectDisplayFromValueSet(valueSet.Manual);
                 this.Reference = this.GetObjectDisplayFromValueSet(valueSet.Reference);
-                this.Published = this.GetStringDisplayFromValueSet(valueSet.Published, true);
+                this.Published = this.GetObjectDisplayFromValueSet(valueSet.Published) is EnumerationValueDefinition publishedEnumerationValueDefinition
+                    ? publishedEnumerationValueDefinition.Name
+                    : this.GetStringDisplayFromValueSet(valueSet.Published, true);
 
                 this.Switch = valueSet.ValueSwitch;
                 this.State = valueSet.ActualState == null ? "-" : valueSet.ActualState.ShortName;
@@ -534,7 +538,13 @@ namespace CDP4EngineeringModel.ViewModels
         private void UpdateScalarValueSet(ParameterValueSetBase valueSet, ParameterValueBaseRowViewModel row = null)
         {
             valueSet.ValueSwitch = row?.Switch ?? this.Switch.Value;
-            valueSet.Computed = row == null ? new ValueArray<string>(new List<string> { this.Computed }) : new ValueArray<string>(new List<string> { row.Computed });
+
+            // the Computed property of this row is a display value, the clone keeps the stored Computed value
+            if (row != null)
+            {
+                valueSet.Computed = new ValueArray<string>(new List<string> { row.Computed });
+            }
+
             valueSet.Manual = row == null ? new ValueArray<string>(new List<string> { this.Manual.ToValueSetString(this.ParameterType) }) : new ValueArray<string>(new List<string> { row.Manual.ToValueSetString(this.ParameterType) });
             valueSet.Reference = row == null ? new ValueArray<string>(new List<string> { this.Reference.ToValueSetString(this.ParameterType) }) : new ValueArray<string>(new List<string> { row.Reference.ToValueSetString(this.ParameterType) });
         }
