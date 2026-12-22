@@ -71,6 +71,11 @@ namespace BasicRdl.ViewModels
         private DependentParameterTypeAssignmentRowViewModel selectedDependentParameterType;
 
         /// <summary>
+        /// Backing field for <see cref="HasDuplicateParameterType"/>
+        /// </summary>
+        private bool hasDuplicateParameterType;
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="SampledFunctionParameterType"/> class.
         /// </summary>
         /// <remarks>
@@ -120,6 +125,16 @@ namespace BasicRdl.ViewModels
         {
             get { return this.degreeOfInterpolation; }
             set { this.RaiseAndSetIfChanged(ref this.degreeOfInterpolation, value); }
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether several assignments use a parameter type with the same short name, which is allowed
+        /// but not recommended because their value columns can then only be told apart by position.
+        /// </summary>
+        public bool HasDuplicateParameterType
+        {
+            get => this.hasDuplicateParameterType;
+            private set => this.RaiseAndSetIfChanged(ref this.hasDuplicateParameterType, value);
         }
 
         /// <summary>
@@ -411,6 +426,13 @@ namespace BasicRdl.ViewModels
         protected override void UpdateOkCanExecute()
         {
             base.UpdateOkCanExecute();
+
+            this.HasDuplicateParameterType = this.IndependentParameterTypes.Select(x => x.ParameterType)
+                .Concat(this.DependentParameterTypes.Select(x => x.ParameterType))
+                .Where(x => x != null)
+                .GroupBy(x => x.ShortName)
+                .Any(x => x.Count() > 1);
+
             var rdl = (ReferenceDataLibrary)this.Container;
             var rdls = new List<ReferenceDataLibrary>(rdl.GetRequiredRdls()) { rdl };
 

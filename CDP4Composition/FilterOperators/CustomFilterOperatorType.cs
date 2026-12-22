@@ -39,6 +39,11 @@ namespace CDP4Composition.FilterOperators
         /// A text column whose filter values are collected from every row rather than from the rows the grid happens
         /// to have realized.
         /// </summary>
-        DistinctValues
+        DistinctValues,
+
+        /// <summary>
+        /// Compares the published values of a row's parameters, see <see cref="ParameterValueFilterOperatorHandler"/>
+        /// </summary>
+        ParameterValue
     }
 }
