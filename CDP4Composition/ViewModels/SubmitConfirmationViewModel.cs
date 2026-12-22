@@ -39,6 +39,8 @@ namespace CDP4Composition.ViewModels
     using CDP4Composition.Navigation;
     using CDP4Composition.Utilities;
 
+    using DynamicData;
+
     using ReactiveUI;
 
     /// <summary>
@@ -51,6 +53,17 @@ namespace CDP4Composition.ViewModels
         /// Backing field for the <see cref="SubmitMessage"/>.
         /// </summary>
         private string submitMessage;
+
+        /// <summary>
+        /// Backing field for the <see cref="AreAllSwitchedToComputed"/>.
+        /// </summary>
+        private bool areAllSwitchedToComputed;
+
+        /// <summary>
+        /// A value indicating whether <see cref="AreAllSwitchedToComputed"/> is being applied to the rows, which
+        /// suppresses the recalculation that each changed row would otherwise trigger.
+        /// </summary>
+        private bool isApplyingSwitchToComputed;
 
         /// <summary>
         /// Backing field for the <see cref="SelectedParameters"/>
@@ -75,6 +88,8 @@ namespace CDP4Composition.ViewModels
             : base(processedValueSets, valueSetKind)
         {
             this.DialogTitle = "Submit Changes...";
+
+            this.ParameterOrOverrideSubmitParameterRowViewModels.ItemChanged.WhenAnyPropertyChanged().Subscribe(this.SynchronizeSwitchToComputed);
             this.SelectedParameters = new ReactiveList<SubmitParameterRowViewModel>();
             this.SelectedSubscriptions = new ReactiveList<SubmitParameterRowViewModel>();
 
@@ -100,6 +115,34 @@ namespace CDP4Composition.ViewModels
         /// Gets the dialog box title
         /// </summary>
         public string DialogTitle { get; private set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether every parameter row is submitted with its switch set to
+        /// <see cref="ParameterSwitchKind.COMPUTED"/>. Setting it applies to, or clears, all parameter rows.
+        /// </summary>
+        public bool AreAllSwitchedToComputed
+        {
+            get => this.areAllSwitchedToComputed;
+
+            set
+            {
+                this.RaiseAndSetIfChanged(ref this.areAllSwitchedToComputed, value);
+
+                this.isApplyingSwitchToComputed = true;
+
+                try
+                {
+                    foreach (var row in this.ParameterOrOverrideSubmitParameterRowViewModels)
+                    {
+                        row.SwitchToComputed = value;
+                    }
+                }
+                finally
+                {
+                    this.isApplyingSwitchToComputed = false;
+                }
+            }
+        }
 
         /// <summary>
         /// Gets the information message
@@ -169,12 +212,70 @@ namespace CDP4Composition.ViewModels
         /// </summary>
         private void ExecuteOk()
         {
+            foreach (var clone in this.ParameterOrOverrideSubmitParameterRowViewModels
+                         .Where(x => x.IsSelected && !x.HasValidationError && x.SwitchToComputed)
+                         .Select(x => x.Thing)
+                         .OfType<ParameterValueSetBase>())
+            {
+                clone.ValueSwitch = ParameterSwitchKind.COMPUTED;
+            }
+
             var parameterOrOverrides = this.ParameterOrOverrideSubmitParameterRowViewModels.Where(x => x.IsSelected && !x.HasValidationError).Select(x => x.Thing).ToList();
             var parameterSubscriptions = this.ParameterSubscriptionSubmitParameterRowViewModels.Where(x => x.IsSelected && !x.HasValidationError).Select(x => x.Thing).ToList();
 
             var clones = parameterOrOverrides.Concat(parameterSubscriptions);
 
             this.DialogResult = new SubmitConfirmationDialogResult(true, this.submitMessage, clones);
+        }
+
+        /// <summary>
+        /// Applies the <see cref="SubmitParameterRowViewModel.SwitchToComputed"/> of a changed row to the other rows
+        /// that represent the same value set, and updates <see cref="AreAllSwitchedToComputed"/>.
+        /// </summary>
+        /// <param name="changedRow">
+        /// The <see cref="SubmitParameterRowViewModel"/> that was changed.
+        /// </param>
+        /// <remarks>
+        /// A compound parameter type is represented by one row per component, and those rows share a single value set
+        /// clone whose <see cref="ParameterSwitchKind"/> cannot differ per component.
+        /// </remarks>
+        private void SynchronizeSwitchToComputed(SubmitParameterRowViewModel changedRow)
+        {
+            if (!this.isApplyingSwitchToComputed)
+            {
+                this.isApplyingSwitchToComputed = true;
+
+                try
+                {
+                    foreach (var row in this.ParameterOrOverrideSubmitParameterRowViewModels.Where(x => !ReferenceEquals(x, changedRow) && ReferenceEquals(x.Thing, changedRow.Thing)))
+                    {
+                        row.SwitchToComputed = changedRow.SwitchToComputed;
+                    }
+                }
+                finally
+                {
+                    this.isApplyingSwitchToComputed = false;
+                }
+            }
+
+            this.UpdateAreAllSwitchedToComputed();
+        }
+
+        /// <summary>
+        /// Updates <see cref="AreAllSwitchedToComputed"/> to reflect the state of the individual parameter rows.
+        /// </summary>
+        private void UpdateAreAllSwitchedToComputed()
+        {
+            if (this.isApplyingSwitchToComputed)
+            {
+                return;
+            }
+
+            var areAllSwitched =
+                this.ParameterOrOverrideSubmitParameterRowViewModels.Count > 0
+                && this.ParameterOrOverrideSubmitParameterRowViewModels.All(x => x.SwitchToComputed);
+
+            this.RaiseAndSetIfChanged(ref this.areAllSwitchedToComputed, areAllSwitched, nameof(this.AreAllSwitchedToComputed));
         }
 
         /// <summary>

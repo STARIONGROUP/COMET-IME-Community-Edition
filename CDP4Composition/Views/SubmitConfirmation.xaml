@@ -98,6 +98,13 @@
             </Grid>
         </dxlc:LayoutItem>
 
+        <dxlc:LayoutItem Padding="5,0,5,0">
+            <dxe:CheckEdit Content="Switch all to Computed"
+                           IsChecked="{Binding AreAllSwitchedToComputed,
+                                               Mode=TwoWay,
+                                               UpdateSourceTrigger=PropertyChanged}" />
+        </dxlc:LayoutItem>
+
         <GroupBox Header="Parameters and ParameterOverrides" Visibility="{Binding IsParameterOrOVerrideVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
             <dxg:GridControl Margin="5" ItemsSource="{Binding ParameterOrOverrideSubmitParameterRowViewModels}" SelectedItems="{Binding SelectedParameters, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectionMode="MultipleRow">
 
@@ -107,7 +114,9 @@
                                    VerticalAlignment="Stretch"
                                    AllowGrouping="False"
                                    AutoWidth="true"
+                                   EnableImmediatePosting="True"
                                    IsDetailButtonVisibleBinding="{x:Null}"
+                                   RetainSelectionOnClickOutsideCheckBoxSelector="True"
                                    ShowGroupPanel="False" ShowCheckBoxSelectorColumn="True">
                         <dxg:TableView.FocusedRow>
                             <dynamic:ExpandoObject />
@@ -149,6 +158,16 @@
                     <dxg:GridColumn FieldName="ActualValue"
                                     Header="Actual Value"
                                     ReadOnly="True" />
+                    <dxg:GridColumn AllowAutoFilter="False"
+                                    AllowColumnFiltering="False"
+                                    AllowSorting="False"
+                                    FieldName="SwitchToComputed"
+                                    Header="Switch to Computed"
+                                    HorizontalHeaderContentAlignment="Center">
+                        <dxg:GridColumn.EditSettings>
+                            <dxe:CheckEditSettings HorizontalContentAlignment="Center" />
+                        </dxg:GridColumn.EditSettings>
+                    </dxg:GridColumn>
                 </dxg:GridControl.Columns>
             </dxg:GridControl>
         </GroupBox>

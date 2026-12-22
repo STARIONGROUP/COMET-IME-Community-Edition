@@ -187,6 +187,127 @@ namespace CDP4Composition.Tests.ViewModels
         }
 
         [Test]
+        public async Task VerifyThatSwitchToComputedIsAppliedToTheSelectedRows()
+        {
+            var processedValueSets = this.CreateManualProcessedValueSets();
+
+            var viewmodel = new SubmitConfirmationViewModel(processedValueSets, ValueSetKind.All);
+            var rows = viewmodel.ParameterOrOverrideSubmitParameterRowViewModels;
+
+            Assert.That(rows.Count, Is.EqualTo(2));
+            Assert.That(viewmodel.AreAllSwitchedToComputed, Is.False);
+            Assert.That(rows.Select(x => x.SwitchToComputed), Is.All.False);
+            Assert.That(rows.Select(x => x.Switch), Is.All.EqualTo(ParameterSwitchKind.MANUAL.ToString()));
+
+            viewmodel.AreAllSwitchedToComputed = true;
+
+            Assert.That(viewmodel.AreAllSwitchedToComputed, Is.True);
+            Assert.That(rows.Select(x => x.SwitchToComputed), Is.All.True);
+            Assert.That(rows.Select(x => x.Switch), Is.All.EqualTo(ParameterSwitchKind.COMPUTED.ToString()));
+
+            rows[1].SwitchToComputed = false;
+
+            Assert.That(viewmodel.AreAllSwitchedToComputed, Is.False);
+            Assert.That(rows[1].Switch, Is.EqualTo(ParameterSwitchKind.MANUAL.ToString()));
+
+            rows[1].SwitchToComputed = true;
+
+            Assert.That(viewmodel.AreAllSwitchedToComputed, Is.True);
+
+            rows[1].SwitchToComputed = false;
+
+            await viewmodel.OkCommand.Execute();
+
+            Assert.That(((ParameterValueSet)rows[0].Thing).ValueSwitch, Is.EqualTo(ParameterSwitchKind.COMPUTED));
+            Assert.That(((ParameterValueSet)rows[1].Thing).ValueSwitch, Is.EqualTo(ParameterSwitchKind.MANUAL));
+        }
+
+        [Test]
+        public async Task VerifyThatSwitchToComputedIsSharedByTheComponentsOfACompoundParameter()
+        {
+            var processedValueSets = this.CreateCompoundProcessedValueSet();
+
+            var viewmodel = new SubmitConfirmationViewModel(processedValueSets, ValueSetKind.All);
+            var rows = viewmodel.ParameterOrOverrideSubmitParameterRowViewModels;
+
+            Assert.That(rows.Count, Is.EqualTo(2));
+            Assert.That(rows[0].Thing, Is.SameAs(rows[1].Thing));
+
+            rows[0].SwitchToComputed = true;
+
+            Assert.That(rows[1].SwitchToComputed, Is.True);
+            Assert.That(rows.Select(x => x.Switch), Is.All.EqualTo(ParameterSwitchKind.COMPUTED.ToString()));
+            Assert.That(viewmodel.AreAllSwitchedToComputed, Is.True);
+
+            rows[1].SwitchToComputed = false;
+
+            Assert.That(rows[0].SwitchToComputed, Is.False);
+            Assert.That(rows.Select(x => x.Switch), Is.All.EqualTo(ParameterSwitchKind.MANUAL.ToString()));
+
+            rows[1].SwitchToComputed = true;
+
+            await viewmodel.OkCommand.Execute();
+
+            Assert.That(((ParameterValueSet)rows[0].Thing).ValueSwitch, Is.EqualTo(ParameterSwitchKind.COMPUTED));
+        }
+
+        private Dictionary<Guid, ProcessedValueSet> CreateCompoundProcessedValueSet()
+        {
+            var compoundParameterType = new CompoundParameterType(Guid.NewGuid(), null, null) { ShortName = "CMP" };
+
+            compoundParameterType.Component.Add(new ParameterTypeComponent(Guid.NewGuid(), null, null) { ShortName = "first", ParameterType = this.parameterType });
+            compoundParameterType.Component.Add(new ParameterTypeComponent(Guid.NewGuid(), null, null) { ShortName = "second", ParameterType = this.parameterType });
+
+            var compoundValueSet = new ParameterValueSet(Guid.NewGuid(), null, null)
+            {
+                Manual = new ValueArray<string>(new List<string> { "1", "2" }),
+                Computed = new ValueArray<string>(new List<string> { "3", "4" }),
+                Reference = new ValueArray<string>(new List<string> { "5", "6" }),
+                Formula = new ValueArray<string>(new List<string> { "-", "-" }),
+                ValueSwitch = ParameterSwitchKind.MANUAL
+            };
+
+            var compoundParameter = new Parameter(Guid.NewGuid(), null, null) { ParameterType = compoundParameterType };
+            this.elementDefinition.Parameter.Add(compoundParameter);
+            compoundParameter.ValueSet.Add(compoundValueSet);
+
+            var processedValueSet = new ProcessedValueSet(compoundValueSet, ValidationResultKind.Valid);
+            processedValueSet.UpdateClone(new ValueSetValues(0, compoundParameterType, ParameterSwitchKind.MANUAL, "a gazilion", "a gazilion", "a gazilion", "a gazilion"));
+
+            return new Dictionary<Guid, ProcessedValueSet> { { processedValueSet.OriginalThing.Iid, processedValueSet } };
+        }
+
+        private Dictionary<Guid, ProcessedValueSet> CreateManualProcessedValueSets()
+        {
+            var parameterValueSet2 = new ParameterValueSet(Guid.NewGuid(), null, null)
+            {
+                Manual = new ValueArray<string>(new List<string> { "1" }),
+                Computed = new ValueArray<string>(new List<string> { "2" }),
+                Reference = new ValueArray<string>(new List<string> { "3" }),
+                Formula = new ValueArray<string>(new List<string> { "-" }),
+                ValueSwitch = ParameterSwitchKind.MANUAL
+            };
+
+            var parameter2 = new Parameter(Guid.NewGuid(), null, null) { ParameterType = this.parameterType };
+            this.elementDefinition.Parameter.Add(parameter2);
+            parameter2.ValueSet.Add(parameterValueSet2);
+
+            var valueSetValues = new ValueSetValues(0, this.parameterType, ParameterSwitchKind.MANUAL, "a gazilion", "a gazilion", "a gazilion", "a gazilion");
+
+            var processedValueSet1 = new ProcessedValueSet(this.parameterValueSet, ValidationResultKind.Valid);
+            processedValueSet1.UpdateClone(valueSetValues);
+
+            var processedValueSet2 = new ProcessedValueSet(parameterValueSet2, ValidationResultKind.Valid);
+            processedValueSet2.UpdateClone(valueSetValues);
+
+            return new Dictionary<Guid, ProcessedValueSet>
+            {
+                { processedValueSet1.OriginalThing.Iid, processedValueSet1 },
+                { processedValueSet2.OriginalThing.Iid, processedValueSet2 }
+            };
+        }
+
+        [Test]
         public async Task VerifyThatDialogResultIsReturnedWhenCancelled()
         {
             var processedValueSet = new ProcessedValueSet(this.parameterValueSet, ValidationResultKind.Valid);
