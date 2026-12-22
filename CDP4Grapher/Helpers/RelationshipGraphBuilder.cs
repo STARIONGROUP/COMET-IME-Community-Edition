@@ -175,7 +175,9 @@ namespace CDP4Grapher.Helpers
         /// </returns>
         /// <remarks>
         /// A <see cref="MultiRelationship"/> is undirected and is therefore counted on both sides, because it is
-        /// reachable from the <see cref="Thing"/> in either direction.
+        /// reachable from the <see cref="Thing"/> in either direction. A relationship whose other end is deprecated is
+        /// never counted: the traversal rejects a deprecated <see cref="Thing"/> whatever the configuration, so no
+        /// depth, filter or exclusion the user can change would ever bring it onto the diagram.
         /// </remarks>
         private (int Incoming, int Outgoing) CountHiddenRelationships(Thing thing, ISet<Tuple<Guid, Guid, Guid>> edgeKeys)
         {
@@ -183,13 +185,16 @@ namespace CDP4Grapher.Helpers
                 .Count(multiRelationship => multiRelationship.RelatedThing
                     .Any(relatedThing => relatedThing != null
                                          && relatedThing.Iid != thing.Iid
+                                         && !IsDeprecated(relatedThing)
                                          && !edgeKeys.Contains(BuildEdgeKey(multiRelationship, thing, relatedThing))));
 
             var hiddenIncomingCount = this.binaryRelationshipsByTarget[thing.Iid]
-                .Count(binaryRelationship => !edgeKeys.Contains(BuildEdgeKey(binaryRelationship, binaryRelationship.Source, binaryRelationship.Target)));
+                .Count(binaryRelationship => !IsDeprecated(binaryRelationship.Source)
+                                             && !edgeKeys.Contains(BuildEdgeKey(binaryRelationship, binaryRelationship.Source, binaryRelationship.Target)));
 
             var hiddenOutgoingCount = this.binaryRelationshipsBySource[thing.Iid]
-                .Count(binaryRelationship => !edgeKeys.Contains(BuildEdgeKey(binaryRelationship, binaryRelationship.Source, binaryRelationship.Target)));
+                .Count(binaryRelationship => !IsDeprecated(binaryRelationship.Target)
+                                             && !edgeKeys.Contains(BuildEdgeKey(binaryRelationship, binaryRelationship.Source, binaryRelationship.Target)));
 
             return (hiddenIncomingCount + hiddenMultiRelationshipCount, hiddenOutgoingCount + hiddenMultiRelationshipCount);
         }

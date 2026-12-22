@@ -500,6 +500,22 @@ namespace CDP4Grapher.Tests.Helpers
 
             Assert.That(node.HiddenIncomingRelationshipCount, Is.EqualTo(2));
             Assert.That(node.HiddenOutgoingRelationshipCount, Is.EqualTo(3));
+
+            // a deprecated thing can never be brought onto the diagram, so a relationship that ends on one is not
+            // counted at all
+            var deprecatedSpecification = new RequirementsSpecification(Guid.NewGuid(), this.cache, this.uri) { ShortName = "deprecated", IsDeprecated = true };
+            this.iteration.RequirementsSpecification.Add(deprecatedSpecification);
+
+            this.AddBinaryRelationship(this.spec1, deprecatedSpecification, this.traceCategory);
+            this.AddBinaryRelationship(deprecatedSpecification, this.spec1, this.traceCategory);
+            this.AddMultiRelationship(this.spec1, deprecatedSpecification).Category.Add(this.traceCategory);
+
+            // the relationships were indexed by the previous builder, so the deprecated ones need a new one
+            graph = new RelationshipGraphBuilder(this.iteration).Build(roots, new RelationshipGraphConfiguration { DepthDown = 1, DepthUp = 1 });
+            node = graph.Nodes.Single(x => x.Thing == this.spec1);
+
+            Assert.That(node.HiddenIncomingRelationshipCount, Is.EqualTo(0));
+            Assert.That(node.HiddenOutgoingRelationshipCount, Is.EqualTo(0));
         }
 
         [Test]
