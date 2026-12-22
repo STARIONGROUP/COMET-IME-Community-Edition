@@ -170,6 +170,44 @@ namespace CDP4Grapher.Tests.Behaviors
         }
 
         [Test]
+        public void VerifyThatEveryBaselineStaysWithinTheBlockThatCarriesIt()
+        {
+            // only a wrapping block exposes baselines placed from the wrong end of their block
+            this.SetDefinition("a definition long enough to wrap over three separate lines inside the node box of the diagram");
+            this.AddNode(new NodeDisplayOptions { ShowClassKind = true, ShowShortName = true, ShowName = true, ShowDefinition = true });
+
+            var item = this.diagramControl.Items.OfType<DiagramContentItem>().Single();
+
+            var spans = VisualDescendants(item)
+                .OfType<TextBlock>()
+                .Where(x => x.Visibility == Visibility.Visible && x.ActualHeight > 0)
+                .Select(x => new
+                {
+                    Top = item.Position.Y + x.TransformToAncestor(item).Transform(new Point(0, 0)).Y,
+                    Bottom = item.Position.Y + x.TransformToAncestor(item).Transform(new Point(0, 0)).Y + x.ActualHeight
+                })
+                .ToList();
+
+            var baselines = BaselinesOf(this.ExportSvg());
+
+            // one block per shown line of the node: class kind, short name, name and definition
+            Assert.That(spans.Count, Is.EqualTo(4));
+            Assert.That(baselines.Count, Is.GreaterThan(spans.Count));
+            Assert.That(baselines, Is.Ordered);
+
+            foreach (var baseline in baselines)
+            {
+                Assert.That(spans.Any(x => baseline > x.Top && baseline <= x.Bottom), Is.True, $"baseline {baseline} falls outside every text block");
+            }
+
+            // each block carries at least its own first line
+            foreach (var span in spans)
+            {
+                Assert.That(baselines.Any(x => x > span.Top && x <= span.Bottom), Is.True, $"no baseline inside the block at {span.Top}");
+            }
+        }
+
+        [Test]
         public void VerifyThatHardLineBreaksAndWrappingBecomeSeparateSvgTextElements()
         {
             this.SetDefinition("first paragraph\n\nsecond paragraph that is long enough to wrap onto another line of the node box");

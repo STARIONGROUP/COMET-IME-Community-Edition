@@ -99,14 +99,14 @@ namespace CDP4Grapher.Behaviors
         private const double ArrowHalfWidth = 4;
 
         /// <summary>
-        /// The colour the connectors are drawn in
+        /// The slack, in device independent pixels, allowed when measuring a line against its arranged width
         /// </summary>
-        private static readonly Color ConnectorColor = Color.FromRgb(70, 130, 180);
+        private const double WrapWidthTolerance = 0.5;
 
         /// <summary>
-        /// The pen the connectors are drawn with in a raster export
+        /// The colour a connector that carries no solid stroke of its own is drawn in
         /// </summary>
-        private static readonly Pen ConnectorPen = CreateConnectorPen();
+        private static readonly Color DefaultConnectorColor = Color.FromRgb(91, 155, 213);
 
         /// <summary>
         /// The scheduled layout pass, used both to coalesce the per-item <see cref="DiagramControl.ItemsChanged"/>
@@ -244,16 +244,11 @@ namespace CDP4Grapher.Behaviors
                 context.DrawRectangle(Brushes.White, null, new Rect(0, 0, bounds.Width, bounds.Height));
                 context.PushTransform(new TranslateTransform(-bounds.X, -bounds.Y));
 
-                foreach (var connector in this.AssociatedObject.Items.OfType<DiagramConnector>())
+                // the connectors are painted from their own visuals too, so their route, stroke and arrow heads are
+                // the ones DevExpress draws on screen rather than a second interpretation of them
+                foreach (var item in this.AssociatedObject.Items.OfType<DiagramItem>())
                 {
-                    DrawConnector(context, connector);
-                }
-
-                foreach (var item in this.NodeItems())
-                {
-                    var brush = new VisualBrush(item) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top };
-
-                    context.DrawRectangle(brush, null, new Rect(item.Position, item.RenderSize));
+                    DrawItem(context, item);
                 }
 
                 context.Pop();
@@ -269,47 +264,52 @@ namespace CDP4Grapher.Behaviors
         }
 
         /// <summary>
-        /// Draws one connector, with the arrow head on the end that carries it.
+        /// Paints the rendered visual of one diagram item into the bitmap, at the place the diagram holds it.
         /// </summary>
+        /// <remarks>
+        /// Source and destination are both taken from the item's drawn bounds, which a stroke can carry outside
+        /// its layout rectangle.
+        /// </remarks>
         /// <param name="context">The drawing context of the bitmap</param>
-        /// <param name="connector">The connector to draw</param>
-        private static void DrawConnector(DrawingContext context, DiagramConnector connector)
+        /// <param name="item">The diagram item to paint</param>
+        private static void DrawItem(DrawingContext context, DiagramItem item)
         {
-            var geometry = ConnectorGeometry(connector);
+            var bounds = VisualTreeHelper.GetDescendantBounds(item);
 
-            for (var index = 1; index < geometry.Points.Count; index++)
-            {
-                context.DrawLine(ConnectorPen, geometry.Points[index - 1], geometry.Points[index]);
-            }
-
-            if (!geometry.HasArrow || geometry.Points.Count < 2)
+            if (bounds.IsEmpty)
             {
                 return;
             }
 
-            var end = geometry.Points[geometry.Points.Count - 1];
-            var direction = end - geometry.Points[geometry.Points.Count - 2];
+            var offset = ItemOffset(item);
 
-            if (direction.LengthSquared < 1e-12)
+            var brush = new VisualBrush(item)
             {
-                return;
+                Stretch = Stretch.None,
+                AlignmentX = AlignmentX.Left,
+                AlignmentY = AlignmentY.Top,
+            };
+
+            context.DrawRectangle(brush, null, new Rect(offset + (Vector)bounds.TopLeft, bounds.Size));
+        }
+
+        /// <summary>
+        /// Gets the position of a diagram item in the coordinates the node positions are expressed in.
+        /// </summary>
+        /// <param name="item">The diagram item to locate</param>
+        /// <returns>The position of the item</returns>
+        private static Point ItemOffset(DiagramItem item)
+        {
+            if (item is DiagramContentItem contentItem)
+            {
+                return contentItem.Position;
             }
 
-            direction.Normalize();
+            // a connector carries no position of its own; the canvas it sits on shares the coordinates of the
+            // node positions, so its offset on that canvas is its position
+            var canvas = VisualTreeHelper.GetParent(item) as Visual;
 
-            var normal = new Vector(-direction.Y, direction.X);
-            var back = end - (direction * ArrowLength);
-            var head = new StreamGeometry();
-
-            using (var figure = head.Open())
-            {
-                figure.BeginFigure(end, true, true);
-                figure.LineTo(back + (normal * ArrowHalfWidth), true, false);
-                figure.LineTo(back - (normal * ArrowHalfWidth), true, false);
-            }
-
-            head.Freeze();
-            context.DrawGeometry(ConnectorPen.Brush, null, head);
+            return canvas == null ? new Point(0, 0) : item.TransformToAncestor(canvas).Transform(new Point(0, 0));
         }
 
         /// <summary>
@@ -323,18 +323,13 @@ namespace CDP4Grapher.Behaviors
         }
 
         /// <summary>
-        /// Creates the frozen pen the connectors are drawn with.
+        /// Gets the colour a connector is stroked with on the diagram.
         /// </summary>
-        /// <returns>The frozen <see cref="Pen"/></returns>
-        private static Pen CreateConnectorPen()
+        /// <param name="connector">The connector to read, or null when the diagram holds none</param>
+        /// <returns>The stroke colour, the theme default when the connector carries no solid stroke</returns>
+        private static Color ConnectorStroke(DiagramConnector connector)
         {
-            var brush = new SolidColorBrush(ConnectorColor);
-            brush.Freeze();
-
-            var pen = new Pen(brush, 1);
-            pen.Freeze();
-
-            return pen;
+            return (connector?.Stroke as SolidColorBrush)?.Color ?? DefaultConnectorColor;
         }
 
         /// <summary>
@@ -360,9 +355,9 @@ namespace CDP4Grapher.Behaviors
         }
 
         /// <summary>
-        /// Computes the area an export covers: the laid-out node boxes plus the <see cref="Margin"/> around them.
+        /// Computes the area an export covers: the laid-out diagram plus the <see cref="Margin"/> around it.
         /// </summary>
-        /// <returns>The area, a unit rectangle when the diagram holds no node</returns>
+        /// <returns>The area, a unit rectangle when the diagram holds nothing</returns>
         private Rect ComputeExportBounds()
         {
             var bounds = this.ComputeContentBounds();
@@ -397,21 +392,31 @@ namespace CDP4Grapher.Behaviors
         }
 
         /// <summary>
-        /// Computes the rectangle the laid-out node boxes occupy
+        /// Computes the rectangle the laid-out diagram occupies.
         /// </summary>
-        /// <returns>The bounding rectangle, empty when the diagram holds no node</returns>
+        /// <remarks>
+        /// The connectors are included, since a route that leaves the block of node boxes would otherwise fall
+        /// outside the exported area.
+        /// </remarks>
+        /// <returns>The bounding rectangle, empty when the diagram holds nothing</returns>
         private Rect ComputeContentBounds()
         {
-            var nodeItems = this.NodeItems();
+            var bounds = Rect.Empty;
 
-            if (nodeItems.Count == 0)
+            foreach (var item in this.AssociatedObject.Items.OfType<DiagramItem>())
             {
-                return Rect.Empty;
+                var itemBounds = VisualTreeHelper.GetDescendantBounds(item);
+
+                if (itemBounds.IsEmpty)
+                {
+                    continue;
+                }
+
+                itemBounds.Offset((Vector)ItemOffset(item));
+                bounds.Union(itemBounds);
             }
 
-            return new Rect(
-                new Point(nodeItems.Min(x => x.Position.X), nodeItems.Min(x => x.Position.Y)),
-                new Point(nodeItems.Max(x => x.Position.X + x.ActualWidth), nodeItems.Max(x => x.Position.Y + x.ActualHeight)));
+            return bounds;
         }
 
         /// <summary>
@@ -444,15 +449,24 @@ namespace CDP4Grapher.Behaviors
             var builder = new StringBuilder();
 
             builder.AppendLine(string.Format(culture, "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{0:0.##} {1:0.##} {2:0.##} {3:0.##}\" font-family=\"sans-serif\">", minX - Margin, minY - Margin, maxX - minX + (2 * Margin), maxY - minY + (2 * Margin)));
-            builder.AppendLine(string.Format(culture, "<defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"{0:0.##}\" markerHeight=\"{1:0.##}\" orient=\"auto\"><path d=\"M 0 0 L 10 5 L 0 10 z\" fill=\"{2}\"/></marker></defs>", ArrowLength, 2 * ArrowHalfWidth, ToHex(ConnectorColor)));
+            builder.Append("<defs>");
+
+            // an SVG marker carries its own fill, so each stroke the connectors use needs an arrow head of its own
+            foreach (var stroke in connectors.Select(x => ToHex(ConnectorStroke(x))).Distinct())
+            {
+                builder.Append(string.Format(culture, "<marker id=\"arrow{0}\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"{1:0.##}\" markerHeight=\"{2:0.##}\" orient=\"auto\"><path d=\"M 0 0 L 10 5 L 0 10 z\" fill=\"{3}\"/></marker>", stroke.TrimStart('#'), ArrowLength, 2 * ArrowHalfWidth, stroke));
+            }
+
+            builder.AppendLine("</defs>");
 
             foreach (var connector in connectors)
             {
                 var geometry = ConnectorGeometry(connector);
                 var pointList = string.Join(" ", geometry.Points.Select(p => string.Format(culture, "{0:0.##},{1:0.##}", p.X, p.Y)));
-                var marker = geometry.HasArrow ? " marker-end=\"url(#arrow)\"" : string.Empty;
+                var stroke = ToHex(ConnectorStroke(connector));
+                var marker = geometry.HasArrow ? $" marker-end=\"url(#arrow{stroke.TrimStart('#')})\"" : string.Empty;
 
-                builder.AppendLine($"<polyline points=\"{pointList}\" fill=\"none\" stroke=\"{ToHex(ConnectorColor)}\" stroke-width=\"1\"{marker}/>");
+                builder.AppendLine(string.Format(culture, "<polyline points=\"{0}\" fill=\"none\" stroke=\"{1}\" stroke-width=\"{2:0.##}\"{3}/>", pointList, stroke, connector.StrokeThickness, marker));
             }
 
             foreach (var item in nodeItems)
@@ -489,7 +503,7 @@ namespace CDP4Grapher.Behaviors
         private static void AppendTextBlock(StringBuilder builder, CultureInfo culture, DiagramContentItem item, TextBlock block)
         {
             var typeface = new Typeface(block.FontFamily, block.FontStyle, block.FontWeight, block.FontStretch);
-            var lines = WrapText(block.Text, typeface, block.FontSize, block.ActualWidth).ToList();
+            var lines = WrapText(block, typeface).ToList();
 
             if (lines.Count == 0)
             {
@@ -528,25 +542,35 @@ namespace CDP4Grapher.Behaviors
         /// Breaks the text of a block into the lines it occupies on screen, honouring the hard line breaks it contains
         /// and wrapping the rest at the width the block was arranged at, since an SVG text element does not wrap
         /// </summary>
-        /// <param name="text">The text to break, or null</param>
+        /// <param name="block">The rendered <see cref="TextBlock"/> whose text is broken into lines</param>
         /// <param name="typeface">The typeface the text is rendered in</param>
-        /// <param name="fontSize">The font size the text is rendered at</param>
-        /// <param name="maxWidth">The width the text wraps at</param>
         /// <returns>The lines, empty when there is no text</returns>
-        private static IEnumerable<string> WrapText(string text, Typeface typeface, double fontSize, double maxWidth)
+        private static IEnumerable<string> WrapText(TextBlock block, Typeface typeface)
         {
-            if (string.IsNullOrWhiteSpace(text))
+            if (string.IsNullOrWhiteSpace(block.Text))
             {
                 yield break;
             }
 
-            foreach (var hardLine in text.Split('\n'))
+            if (block.TextWrapping == TextWrapping.NoWrap)
+            {
+                // a block that does not wrap keeps its text on one line however wide it measures
+                yield return block.Text;
+
+                yield break;
+            }
+
+            // measured the way the block was, so rounding cannot split a line the block itself kept whole
+            var pixelsPerDip = VisualTreeHelper.GetDpi(block).PixelsPerDip;
+            var maxWidth = block.ActualWidth + WrapWidthTolerance;
+
+            foreach (var hardLine in block.Text.Split('\n'))
             {
                 var line = new StringBuilder();
 
                 foreach (var word in hardLine.Trim('\r').Split(' '))
                 {
-                    if (line.Length > 0 && Measure($"{line} {word}", typeface, fontSize) > maxWidth)
+                    if (line.Length > 0 && Measure($"{line} {word}", typeface, block.FontSize, pixelsPerDip) > maxWidth)
                     {
                         yield return line.ToString();
                         line.Clear();
@@ -565,10 +589,11 @@ namespace CDP4Grapher.Behaviors
         /// <param name="text">The text to measure</param>
         /// <param name="typeface">The typeface the text is rendered in</param>
         /// <param name="fontSize">The font size the text is rendered at</param>
+        /// <param name="pixelsPerDip">The scale of the display the text is rendered on</param>
         /// <returns>The width in device independent pixels</returns>
-        private static double Measure(string text, Typeface typeface, double fontSize)
+        private static double Measure(string text, Typeface typeface, double fontSize, double pixelsPerDip)
         {
-            return new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, fontSize, Brushes.Black, 1).Width;
+            return new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, fontSize, Brushes.Black, pixelsPerDip).Width;
         }
 
         /// <summary>
