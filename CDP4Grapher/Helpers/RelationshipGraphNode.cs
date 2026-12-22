@@ -26,6 +26,7 @@
 namespace CDP4Grapher.Helpers
 {
     using CDP4Common.CommonData;
+    using CDP4Common.EngineeringModelData;
 
     /// <summary>
     /// Represents a <see cref="Thing"/> that was reached by the <see cref="RelationshipGraphBuilder"/>
@@ -41,10 +42,18 @@ namespace CDP4Grapher.Helpers
         /// <param name="level">
         /// The level at which the <see cref="Thing"/> was first reached
         /// </param>
-        public RelationshipGraphNode(Thing thing, int level)
+        /// <param name="hiddenIncomingRelationshipCount">
+        /// The number of <see cref="Relationship"/>s arriving at the <see cref="Thing"/> that the graph does not depict
+        /// </param>
+        /// <param name="hiddenOutgoingRelationshipCount">
+        /// The number of <see cref="Relationship"/>s leaving the <see cref="Thing"/> that the graph does not depict
+        /// </param>
+        public RelationshipGraphNode(Thing thing, int level, int hiddenIncomingRelationshipCount = 0, int hiddenOutgoingRelationshipCount = 0)
         {
             this.Thing = thing;
             this.Level = level;
+            this.HiddenIncomingRelationshipCount = hiddenIncomingRelationshipCount;
+            this.HiddenOutgoingRelationshipCount = hiddenOutgoingRelationshipCount;
         }
 
         /// <summary>
@@ -57,5 +66,17 @@ namespace CDP4Grapher.Helpers
         /// levels downward and a negative number of levels upward.
         /// </summary>
         public int Level { get; }
+
+        /// <summary>
+        /// Gets the number of <see cref="Relationship"/>s arriving at the <see cref="Thing"/>, from the target side,
+        /// that the graph does not depict because of the depth, the filters, the exclusions or the node maximum
+        /// </summary>
+        public int HiddenIncomingRelationshipCount { get; }
+
+        /// <summary>
+        /// Gets the number of <see cref="Relationship"/>s leaving the <see cref="Thing"/>, from the source side, that
+        /// the graph does not depict because of the depth, the filters, the exclusions or the node maximum
+        /// </summary>
+        public int HiddenOutgoingRelationshipCount { get; }
     }
 }
