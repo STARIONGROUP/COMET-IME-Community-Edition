@@ -327,6 +327,10 @@ namespace CDP4EngineeringModel.Tests.Utilities
             sourceDefinition.ContainedElement.Add(new ElementUsage(Guid.NewGuid(), this.cache, null) { ShortName = "usage_1" });
             await this.thingCreator.CopyElementUsage(elementUsage, sourceDefinition, copyOwner, this.session.Object, null);
             Assert.That(WrittenUsage(writtenContainer).ShortName, Is.EqualTo("usage_2"));
+            Assert.That(WrittenUsage(writtenContainer).Name, Is.EqualTo("usage_1"));
+
+            await this.thingCreator.CopyElementUsage(elementUsage, targetDefinition, copyOwner, this.session.Object, null);
+            Assert.That(WrittenUsage(writtenContainer).Name, Is.EqualTo("usage"));
 
             Assert.ThrowsAsync<ArgumentNullException>(async () => await this.thingCreator.CopyElementUsage(null, targetDefinition, copyOwner, this.session.Object, null));
             Assert.ThrowsAsync<ArgumentNullException>(async () => await this.thingCreator.CopyElementUsage(elementUsage, null, copyOwner, this.session.Object, null));

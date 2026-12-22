@@ -419,8 +419,8 @@ namespace CDP4Composition.Services
 
             var copy = new ElementUsage
             {
-                Name = elementUsage.Name,
-                ShortName = GetUniqueShortName(elementUsage.ShortName, targetElementDefinition),
+                Name = GetUniqueValue(elementUsage.Name, targetElementDefinition.ContainedElement.Select(x => x.Name)),
+                ShortName = GetUniqueValue(elementUsage.ShortName, targetElementDefinition.ContainedElement.Select(x => x.ShortName)),
                 Owner = owner,
                 ElementDefinition = elementUsage.ElementDefinition,
                 InterfaceEnd = elementUsage.InterfaceEnd
@@ -502,18 +502,18 @@ namespace CDP4Composition.Services
         }
 
         /// <summary>
-        /// Gets a short-name that no <see cref="ElementUsage"/> contained in <paramref name="container"/> uses yet.
+        /// Gets a value, such as a name or short-name, that none of <paramref name="takenValues"/> uses yet.
         /// </summary>
-        /// <param name="shortName">The preferred short-name.</param>
-        /// <param name="container">The <see cref="ElementDefinition"/> that will contain the <see cref="ElementUsage"/>.</param>
-        /// <returns><paramref name="shortName"/> when it is free, otherwise <paramref name="shortName"/> followed by the lowest free <c>_n</c> suffix.</returns>
-        private static string GetUniqueShortName(string shortName, ElementDefinition container)
+        /// <param name="value">The preferred value.</param>
+        /// <param name="takenValues">The values already in use.</param>
+        /// <returns><paramref name="value"/> when it is free, otherwise <paramref name="value"/> followed by the lowest free <c>_n</c> suffix.</returns>
+        private static string GetUniqueValue(string value, IEnumerable<string> takenValues)
         {
-            var takenShortNames = container.ContainedElement.Select(x => x.ShortName).ToHashSet();
+            var taken = takenValues.ToHashSet();
 
-            return takenShortNames.Contains(shortName)
-                ? Enumerable.Range(1, int.MaxValue).Select(index => $"{shortName}_{index}").First(candidate => !takenShortNames.Contains(candidate))
-                : shortName;
+            return taken.Contains(value)
+                ? Enumerable.Range(1, int.MaxValue).Select(index => $"{value}_{index}").First(candidate => !taken.Contains(candidate))
+                : value;
         }
     }
 }
