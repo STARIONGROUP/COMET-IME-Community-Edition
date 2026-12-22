@@ -402,6 +402,8 @@ namespace CDP4Reporting.ViewModels
                         this.CurrentReport.AfterPrint -= this.CheckSubmittableParameterValues;
                         this.CurrentReport.DataSourceDemanded -= this.CheckDynamicTables;
                     }
+
+                    this.lastPreviewPageNumber = 0;
                 });
 
             this.Disposables.Add(
@@ -862,13 +864,14 @@ namespace CDP4Reporting.ViewModels
         [ExcludeFromCodeCoverage]
         private void TrackPreviewPageNumber()
         {
-            if (!(this.currentReportDesignerDocument?.Preview is DocumentPreviewControl preview) || ReferenceEquals(preview, this.documentPreviewControl))
+            var reportDesignerDocument = this.currentReportDesignerDocument;
+
+            if (reportDesignerDocument == null)
             {
                 return;
             }
 
-            // AfterPrint can be raised while the document is being created on a background thread
-            preview.Dispatcher.BeginInvoke(new Action(() => this.AttachPreview(preview)));
+            reportDesignerDocument.Dispatcher.BeginInvoke(new Action(() => this.AttachPreview(reportDesignerDocument.Preview as DocumentPreviewControl)));
         }
 
         /// <summary>
@@ -881,7 +884,7 @@ namespace CDP4Reporting.ViewModels
         [ExcludeFromCodeCoverage]
         private void AttachPreview(DocumentPreviewControl preview)
         {
-            if (ReferenceEquals(preview, this.documentPreviewControl))
+            if (preview == null || ReferenceEquals(preview, this.documentPreviewControl))
             {
                 return;
             }
@@ -895,6 +898,7 @@ namespace CDP4Reporting.ViewModels
 
             preview.DocumentLoaded += this.PreviewDocumentLoaded;
             preview.IsVisibleChanged += this.PreviewIsVisibleChanged;
+            preview.CurrentPageNumberChanged += this.PreviewCurrentPageNumberChanged;
         }
 
         /// <summary>
@@ -910,11 +914,35 @@ namespace CDP4Reporting.ViewModels
 
             this.documentPreviewControl.DocumentLoaded -= this.PreviewDocumentLoaded;
             this.documentPreviewControl.IsVisibleChanged -= this.PreviewIsVisibleChanged;
+            this.documentPreviewControl.CurrentPageNumberChanged -= this.PreviewCurrentPageNumberChanged;
             this.documentPreviewControl = null;
         }
 
         /// <summary>
-        /// Remembers the page a user was viewing when the preview is hidden, and restores it when it is shown again.
+        /// Remembers the page a user navigates to while the preview shows a document, so that it is known before the
+        /// document is closed and rebuilt.
+        /// </summary>
+        /// <param name="sender">
+        /// The sender
+        /// </param>
+        /// <param name="e">
+        /// The <see cref="RoutedEventArgs"/>
+        /// </param>
+        /// <remarks>
+        /// While a document is being rebuilt the preview reports no pages, so the page number it resets to in the
+        /// meantime is not remembered.
+        /// </remarks>
+        [ExcludeFromCodeCoverage]
+        private void PreviewCurrentPageNumberChanged(object sender, RoutedEventArgs e)
+        {
+            if (this.documentPreviewControl.IsVisible && this.documentPreviewControl.PageCount > 0)
+            {
+                this.lastPreviewPageNumber = this.documentPreviewControl.CurrentPageNumber;
+            }
+        }
+
+        /// <summary>
+        /// Restores the page a user was viewing when the preview is shown again.
         /// </summary>
         /// <param name="sender">
         /// The sender
@@ -928,10 +956,6 @@ namespace CDP4Reporting.ViewModels
             if (this.documentPreviewControl.IsVisible)
             {
                 this.RestorePreviewPageNumber();
-            }
-            else if (this.documentPreviewControl.CurrentPageNumber > 0)
-            {
-                this.lastPreviewPageNumber = this.documentPreviewControl.CurrentPageNumber;
             }
         }
 

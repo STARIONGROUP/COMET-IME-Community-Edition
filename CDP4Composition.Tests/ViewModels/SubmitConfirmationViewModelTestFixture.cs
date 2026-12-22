@@ -222,6 +222,61 @@ namespace CDP4Composition.Tests.ViewModels
             Assert.That(((ParameterValueSet)rows[1].Thing).ValueSwitch, Is.EqualTo(ParameterSwitchKind.MANUAL));
         }
 
+        [Test]
+        public async Task VerifyThatSwitchToComputedIsSharedByTheComponentsOfACompoundParameter()
+        {
+            var processedValueSets = this.CreateCompoundProcessedValueSet();
+
+            var viewmodel = new SubmitConfirmationViewModel(processedValueSets, ValueSetKind.All);
+            var rows = viewmodel.ParameterOrOverrideSubmitParameterRowViewModels;
+
+            Assert.That(rows.Count, Is.EqualTo(2));
+            Assert.That(rows[0].Thing, Is.SameAs(rows[1].Thing));
+
+            rows[0].SwitchToComputed = true;
+
+            Assert.That(rows[1].SwitchToComputed, Is.True);
+            Assert.That(rows.Select(x => x.Switch), Is.All.EqualTo(ParameterSwitchKind.COMPUTED.ToString()));
+            Assert.That(viewmodel.AreAllSwitchedToComputed, Is.True);
+
+            rows[1].SwitchToComputed = false;
+
+            Assert.That(rows[0].SwitchToComputed, Is.False);
+            Assert.That(rows.Select(x => x.Switch), Is.All.EqualTo(ParameterSwitchKind.MANUAL.ToString()));
+
+            rows[1].SwitchToComputed = true;
+
+            await viewmodel.OkCommand.Execute();
+
+            Assert.That(((ParameterValueSet)rows[0].Thing).ValueSwitch, Is.EqualTo(ParameterSwitchKind.COMPUTED));
+        }
+
+        private Dictionary<Guid, ProcessedValueSet> CreateCompoundProcessedValueSet()
+        {
+            var compoundParameterType = new CompoundParameterType(Guid.NewGuid(), null, null) { ShortName = "CMP" };
+
+            compoundParameterType.Component.Add(new ParameterTypeComponent(Guid.NewGuid(), null, null) { ShortName = "first", ParameterType = this.parameterType });
+            compoundParameterType.Component.Add(new ParameterTypeComponent(Guid.NewGuid(), null, null) { ShortName = "second", ParameterType = this.parameterType });
+
+            var compoundValueSet = new ParameterValueSet(Guid.NewGuid(), null, null)
+            {
+                Manual = new ValueArray<string>(new List<string> { "1", "2" }),
+                Computed = new ValueArray<string>(new List<string> { "3", "4" }),
+                Reference = new ValueArray<string>(new List<string> { "5", "6" }),
+                Formula = new ValueArray<string>(new List<string> { "-", "-" }),
+                ValueSwitch = ParameterSwitchKind.MANUAL
+            };
+
+            var compoundParameter = new Parameter(Guid.NewGuid(), null, null) { ParameterType = compoundParameterType };
+            this.elementDefinition.Parameter.Add(compoundParameter);
+            compoundParameter.ValueSet.Add(compoundValueSet);
+
+            var processedValueSet = new ProcessedValueSet(compoundValueSet, ValidationResultKind.Valid);
+            processedValueSet.UpdateClone(new ValueSetValues(0, compoundParameterType, ParameterSwitchKind.MANUAL, "a gazilion", "a gazilion", "a gazilion", "a gazilion"));
+
+            return new Dictionary<Guid, ProcessedValueSet> { { processedValueSet.OriginalThing.Iid, processedValueSet } };
+        }
+
         private Dictionary<Guid, ProcessedValueSet> CreateManualProcessedValueSets()
         {
             var parameterValueSet2 = new ParameterValueSet(Guid.NewGuid(), null, null)
