@@ -457,6 +457,47 @@ namespace ProductTree.Tests.ProductTreeRows
         }
 
         [Test]
+        [TestCaseSource(typeof(MessageBusContainerCases), "GetCases")]
+        public void VerifyThatAUsageMovedOutDoesNotReappear(IViewModelBase<Thing> container, string scenario)
+        {
+            var revisionProperty = typeof(Thing).GetProperty("RevisionNumber");
+            var newContainer = new ElementDefinition(Guid.NewGuid(), this.cache, this.uri) { Owner = this.domain };
+            this.iteration.Element.Add(newContainer);
+
+            foreach (var isExcluded in new[] { true, false })
+            {
+                this.elementUsage.ExcludeOption.Clear();
+
+                if (isExcluded)
+                {
+                    this.elementUsage.ExcludeOption.Add(this.option);
+                }
+
+                var row = new ElementDefinitionRowViewModel(this.elementDef, this.option, this.session.Object, container);
+                Assert.That(row.ContainedRows.Any(x => x.Thing == this.elementUsage), Is.EqualTo(!isExcluded), scenario);
+
+                // move the usage to another definition and include it in the option
+                this.elementDef.ContainedElement.Remove(this.elementUsage);
+                newContainer.ContainedElement.Add(this.elementUsage);
+                this.elementUsage.ExcludeOption.Clear();
+                revisionProperty.SetValue(this.elementUsage, this.elementUsage.RevisionNumber + 10);
+                revisionProperty.SetValue(this.elementDef, this.elementUsage.RevisionNumber);
+                this.messageBus.SendObjectChangeEvent(this.elementDef, EventKind.Updated);
+                this.messageBus.SendObjectChangeEvent(this.elementUsage, EventKind.Updated);
+
+                // a later edit of the usage
+                revisionProperty.SetValue(this.elementUsage, this.elementUsage.RevisionNumber + 10);
+                this.messageBus.SendObjectChangeEvent(this.elementUsage, EventKind.Updated);
+
+                Assert.That(row.ContainedRows.Any(x => x.Thing == this.elementUsage), Is.False, $"{scenario}, excluded before the move: {isExcluded}");
+
+                row.Dispose();
+                newContainer.ContainedElement.Remove(this.elementUsage);
+                this.elementDef.ContainedElement.Add(this.elementUsage);
+            }
+        }
+
+        [Test]
         public void VerifyThatDragOverElementUsageSetsMoveEffect()
         {
             this.permissionService.Setup(x => x.CanWrite(It.IsAny<ClassKind>(), It.IsAny<Thing>())).Returns(true);

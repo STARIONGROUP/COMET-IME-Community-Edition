@@ -138,7 +138,8 @@ namespace CDP4Composition.Services
         Task MoveElementUsage(ElementUsage elementUsage, ElementDefinition targetElementDefinition, ISession session, IEnumerable<Option> excludedOptions);
 
         /// <summary>
-        /// Creates a copy of an existing <see cref="ElementUsage"/> in an <see cref="ElementDefinition"/>, without its contained <see cref="ParameterOverride"/>s.
+        /// Creates a copy of an existing <see cref="ElementUsage"/> in an <see cref="ElementDefinition"/>, including its aliases, definitions and
+        /// hyperlinks but without its contained <see cref="ParameterOverride"/>s.
         /// </summary>
         /// <param name="elementUsage">
         /// The <see cref="ElementUsage"/> that is to be copied.

@@ -287,7 +287,7 @@ namespace CDP4ProductTree.ViewModels
         {
             if (dropInfo.Payload is ElementUsage elementUsage)
             {
-                dropInfo.Effects = ElementUsageDropValidator.GetDropEffect(elementUsage, this.Thing.ElementDefinition, this.PermissionService, dropInfo.KeyStates);
+                dropInfo.Effects = ElementUsageDropValidator.GetDropEffect(elementUsage, this.Thing.ElementDefinition, this.PermissionService, dropInfo.KeyStates, this.Option);
                 return;
             }
 
@@ -615,6 +615,14 @@ namespace CDP4ProductTree.ViewModels
             {
                 this.RemoveElementUsage(elementUsage);
             }
+
+            // a usage that is excluded from the option has a listener but no row: left alive, that listener would add a row here once the usage
+            // is moved to another definition and included in the option
+            foreach (var elementUsage in this.elementUsageListenerCache.Keys.Except(currentUsages).ToList())
+            {
+                this.elementUsageListenerCache[elementUsage].Dispose();
+                this.elementUsageListenerCache.Remove(elementUsage);
+            }
         }
 
         /// <summary>
@@ -673,8 +681,6 @@ namespace CDP4ProductTree.ViewModels
             {
                 this.ContainedRows.RemoveAndDispose(row);
             }
-
-            this.elementUsageListenerCache.Remove(elementUsage);
         }
 
         /// <summary>

@@ -162,6 +162,17 @@ namespace CDP4Composition.Tests.DragDrop
         }
 
         [Test]
+        public void VerifyThatDropOnCurrentContainerIsAMoveWhenItIncludesTheUsageInTheTargetOption()
+        {
+            var option = new Option(Guid.NewGuid(), null, null);
+            Assert.That(ElementUsageDropValidator.GetDropEffect(this.elementUsage, this.sourceDefinition, this.permissionService.Object, DragDropKeyStates.None, option), Is.EqualTo(DragDropEffects.None));
+
+            this.elementUsage.ExcludeOption.Add(option);
+            Assert.That(ElementUsageDropValidator.GetDropEffect(this.elementUsage, this.sourceDefinition, this.permissionService.Object, DragDropKeyStates.None, option), Is.EqualTo(DragDropEffects.Move));
+            Assert.That(ElementUsageDropValidator.GetDropEffect(this.elementUsage, this.sourceDefinition, this.permissionService.Object, DragDropKeyStates.None), Is.EqualTo(DragDropEffects.None));
+        }
+
+        [Test]
         public void VerifyThatNullArgumentsReturnNone()
         {
             Assert.That(ElementUsageDropValidator.GetDropEffect(null, this.targetDefinition, this.permissionService.Object), Is.EqualTo(DragDropEffects.None));

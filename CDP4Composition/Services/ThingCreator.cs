@@ -356,9 +356,13 @@ namespace CDP4Composition.Services
 
             transaction.CreateOrUpdate(usageClone);
 
-            var elementDefinitionClone = targetElementDefinition.Clone(false);
-            elementDefinitionClone.ContainedElement.Add(usageClone);
-            transaction.CreateOrUpdate(elementDefinitionClone);
+            // when the usage stays in its container only its excluded options change
+            if (elementUsage.Container != targetElementDefinition)
+            {
+                var elementDefinitionClone = targetElementDefinition.Clone(false);
+                elementDefinitionClone.ContainedElement.Add(usageClone);
+                transaction.CreateOrUpdate(elementDefinitionClone);
+            }
 
             try
             {
@@ -372,7 +376,8 @@ namespace CDP4Composition.Services
         }
 
         /// <summary>
-        /// Creates a copy of an existing <see cref="ElementUsage"/> in an <see cref="ElementDefinition"/>, without its contained <see cref="ParameterOverride"/>s.
+        /// Creates a copy of an existing <see cref="ElementUsage"/> in an <see cref="ElementDefinition"/>, including its aliases, definitions and
+        /// hyperlinks but without its contained <see cref="ParameterOverride"/>s.
         /// </summary>
         /// <param name="elementUsage">
         /// The <see cref="ElementUsage"/> that is to be copied.
@@ -423,12 +428,15 @@ namespace CDP4Composition.Services
 
             copy.Category.AddRange(elementUsage.Category);
             copy.ExcludeOption.AddRange(excludedOptions ?? elementUsage.ExcludeOption);
+            copy.Alias.AddRange(elementUsage.Alias.Select(x => x.Clone(true)));
+            copy.Definition.AddRange(elementUsage.Definition.Select(x => x.Clone(true)));
+            copy.HyperLink.AddRange(elementUsage.HyperLink.Select(x => x.Clone(true)));
 
             var clone = targetElementDefinition.Clone(false);
             clone.ContainedElement.Add(copy);
 
             var transaction = new ThingTransaction(TransactionContextResolver.ResolveContext(targetElementDefinition), clone);
-            transaction.Create(copy);
+            transaction.CopyDeep(copy);
 
             try
             {

@@ -58,8 +58,9 @@ namespace CDP4Composition.DragDrop
         /// <param name="targetElementDefinition">The <see cref="ElementDefinition"/> that is the drop target.</param>
         /// <param name="permissionService">The <see cref="IPermissionService"/> used to check write permission.</param>
         /// <param name="keyStates">The <see cref="DragDropKeyStates"/> of the drag operation.</param>
+        /// <param name="targetOption">The <see cref="Option"/> of the browser that is the drop target, or <c>null</c> when it is not option-dependent.</param>
         /// <returns>The resulting <see cref="DragDropEffects"/>.</returns>
-        public static DragDropEffects GetDropEffect(ElementUsage elementUsage, ElementDefinition targetElementDefinition, IPermissionService permissionService, DragDropKeyStates keyStates)
+        public static DragDropEffects GetDropEffect(ElementUsage elementUsage, ElementDefinition targetElementDefinition, IPermissionService permissionService, DragDropKeyStates keyStates, Option targetOption = null)
         {
             var isCopy = keyStates.HasFlag(DragDropKeyStates.ControlKey);
 
@@ -91,8 +92,8 @@ namespace CDP4Composition.DragDrop
                 return DragDropEffects.Copy;
             }
 
-            // a move onto the usage's current container would be a no-op
-            if (elementUsage.Container == targetElementDefinition)
+            // a move onto the usage's current container would be a no-op, unless it includes the usage in the target option
+            if (elementUsage.Container == targetElementDefinition && !elementUsage.ExcludeOption.Contains(targetOption))
             {
                 return DragDropEffects.None;
             }
