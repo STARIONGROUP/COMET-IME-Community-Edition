@@ -85,11 +85,19 @@ ECHO Release x64 %version% Completed
 ECHO.
 
 ECHO.
+ECHO Generating Software Bill of Materials
+ECHO.
+
+call powershell -ExecutionPolicy Bypass -File .\CreateSbom.ps1 -Version %version% -OutputFolder %releasefolder%\%version%
+
+IF %errorlevel% NEQ 0 GOTO SbomError
+
+ECHO.
 ECHO Generating Verification Hashes
 ECHO.
 
-call powershell -Command "& {Get-ChildItem -Path %releasefolder%\%version% -Recurse -Filter *.msi | Get-FileHash -Algorithm MD5 | Format-List | Out-File %releasefolder%\%version%\verification_hashes_%version%.txt}"
-call powershell -Command "& {Get-ChildItem -Path %releasefolder%\%version% -Recurse -Filter *.msi | Get-FileHash | Format-List | Out-File %releasefolder%\%version%\verification_hashes_%version%.txt -Append}"
+call powershell -Command "& {Get-ChildItem -Path %releasefolder%\%version% -Recurse -Include *.msi,*.cdx.json | Get-FileHash -Algorithm MD5 | Format-List | Out-File %releasefolder%\%version%\verification_hashes_%version%.txt}"
+call powershell -Command "& {Get-ChildItem -Path %releasefolder%\%version% -Recurse -Include *.msi,*.cdx.json | Get-FileHash | Format-List | Out-File %releasefolder%\%version%\verification_hashes_%version%.txt -Append}"
 
 :End
 
@@ -103,6 +111,14 @@ EXIT /B 0
 
 ECHO.
 ECHO Release %version% %platform% Failed
+ECHO.
+
+EXIT /B 1
+
+:SbomError
+
+ECHO.
+ECHO Release %version% SBOM generation Failed
 ECHO.
 
 EXIT /B 1
