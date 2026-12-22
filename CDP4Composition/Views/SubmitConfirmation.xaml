@@ -116,6 +116,7 @@
                                    AutoWidth="true"
                                    EnableImmediatePosting="True"
                                    IsDetailButtonVisibleBinding="{x:Null}"
+                                   RetainSelectionOnClickOutsideCheckBoxSelector="True"
                                    ShowGroupPanel="False" ShowCheckBoxSelectorColumn="True">
                         <dxg:TableView.FocusedRow>
                             <dynamic:ExpandoObject />

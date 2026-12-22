@@ -89,7 +89,7 @@ namespace CDP4Composition.ViewModels
         {
             this.DialogTitle = "Submit Changes...";
 
-            this.ParameterOrOverrideSubmitParameterRowViewModels.ItemChanged.WhenAnyPropertyChanged().Subscribe(_ => this.UpdateAreAllSwitchedToComputed());
+            this.ParameterOrOverrideSubmitParameterRowViewModels.ItemChanged.WhenAnyPropertyChanged().Subscribe(this.SynchronizeSwitchToComputed);
             this.SelectedParameters = new ReactiveList<SubmitParameterRowViewModel>();
             this.SelectedSubscriptions = new ReactiveList<SubmitParameterRowViewModel>();
 
@@ -226,6 +226,39 @@ namespace CDP4Composition.ViewModels
             var clones = parameterOrOverrides.Concat(parameterSubscriptions);
 
             this.DialogResult = new SubmitConfirmationDialogResult(true, this.submitMessage, clones);
+        }
+
+        /// <summary>
+        /// Applies the <see cref="SubmitParameterRowViewModel.SwitchToComputed"/> of a changed row to the other rows
+        /// that represent the same value set, and updates <see cref="AreAllSwitchedToComputed"/>.
+        /// </summary>
+        /// <param name="changedRow">
+        /// The <see cref="SubmitParameterRowViewModel"/> that was changed.
+        /// </param>
+        /// <remarks>
+        /// A compound parameter type is represented by one row per component, and those rows share a single value set
+        /// clone whose <see cref="ParameterSwitchKind"/> cannot differ per component.
+        /// </remarks>
+        private void SynchronizeSwitchToComputed(SubmitParameterRowViewModel changedRow)
+        {
+            if (!this.isApplyingSwitchToComputed)
+            {
+                this.isApplyingSwitchToComputed = true;
+
+                try
+                {
+                    foreach (var row in this.ParameterOrOverrideSubmitParameterRowViewModels.Where(x => !ReferenceEquals(x, changedRow) && ReferenceEquals(x.Thing, changedRow.Thing)))
+                    {
+                        row.SwitchToComputed = changedRow.SwitchToComputed;
+                    }
+                }
+                finally
+                {
+                    this.isApplyingSwitchToComputed = false;
+                }
+            }
+
+            this.UpdateAreAllSwitchedToComputed();
         }
 
         /// <summary>
