@@ -74,8 +74,8 @@ namespace CDP4Composition.DragDrop
                 return DragDropEffects.None;
             }
 
-            // moving between models is not supported
-            if (elementUsage.TopContainer != targetElementDefinition.TopContainer)
+            // moving between iterations is not supported
+            if (elementUsage.GetContainerOfType<Iteration>() != targetElementDefinition.GetContainerOfType<Iteration>())
             {
                 return DragDropEffects.None;
             }

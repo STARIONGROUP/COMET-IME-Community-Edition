@@ -216,10 +216,12 @@ namespace ProductTree.Tests
             usage.ExcludeOption.Add(this.option);
             usage.ExcludeOption.Add(thirdOption);
 
-            Assert.That(vm.GetExcludedOptionsForDrop(usage), Is.EquivalentTo(new[] { otherOption, thirdOption }));
+            Assert.That(vm.GetExcludedOptionsForDrop(usage, true), Is.EquivalentTo(new[] { otherOption, thirdOption }));
+            Assert.That(vm.GetExcludedOptionsForDrop(usage, false), Is.EquivalentTo(new[] { thirdOption }));
 
             vm.DropElementDefinitionToAllOptions = true;
-            Assert.That(vm.GetExcludedOptionsForDrop(usage), Is.EquivalentTo(new[] { thirdOption }));
+            Assert.That(vm.GetExcludedOptionsForDrop(usage, true), Is.EquivalentTo(new[] { thirdOption }));
+            Assert.That(vm.GetExcludedOptionsForDrop(usage, false), Is.EquivalentTo(new[] { thirdOption }));
             Assert.That(usage.ExcludeOption, Is.EquivalentTo(new[] { this.option, thirdOption }));
         }
 

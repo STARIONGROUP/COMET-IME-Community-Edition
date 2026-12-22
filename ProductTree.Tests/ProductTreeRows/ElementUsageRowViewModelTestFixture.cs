@@ -580,11 +580,11 @@ namespace ProductTree.Tests.ProductTreeRows
 
             productTree.DropElementDefinitionToAllOptions = false;
             await rowInProductTree.Drop(dropinfo.Object);
-            this.thingCreator.Verify(x => x.MoveElementUsage(this.elementUsage7, this.elementDef2, this.session.Object, It.Is<IEnumerable<Option>>(options => options != null && options.SequenceEqual(new[] { otherOption }))), Times.Once);
+            this.thingCreator.Verify(x => x.MoveElementUsage(this.elementUsage7, this.elementDef2, this.session.Object, It.Is<IEnumerable<Option>>(options => options != null && !options.Any())), Times.Exactly(2));
 
             dropinfo.Setup(x => x.Effects).Returns(DragDropEffects.Copy);
             await rowInProductTree.Drop(dropinfo.Object);
-            this.thingCreator.Verify(x => x.CopyElementUsage(this.elementUsage7, this.elementDef2, this.session.Object, It.Is<IEnumerable<Option>>(options => options != null && options.SequenceEqual(new[] { otherOption }))), Times.Once);
+            this.thingCreator.Verify(x => x.CopyElementUsage(this.elementUsage7, this.elementDef2, this.domain, this.session.Object, It.Is<IEnumerable<Option>>(options => options != null && options.SequenceEqual(new[] { otherOption }))), Times.Once);
         }
 
         [Test]

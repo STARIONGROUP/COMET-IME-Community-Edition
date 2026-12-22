@@ -146,13 +146,16 @@ namespace CDP4Composition.Services
         /// <param name="targetElementDefinition">
         /// The <see cref="ElementDefinition"/> that contains the copy.
         /// </param>
+        /// <param name="owner">
+        /// The <see cref="DomainOfExpertise"/> that owns the copy.
+        /// </param>
         /// <param name="session">
         /// The <see cref="ISession"/> in which the copy is created.
         /// </param>
         /// <param name="excludedOptions">
         /// The <see cref="Option"/>s the copy is excluded from, or <c>null</c> to take over the exclusions of <paramref name="elementUsage"/>.
         /// </param>
-        Task CopyElementUsage(ElementUsage elementUsage, ElementDefinition targetElementDefinition, ISession session, IEnumerable<Option> excludedOptions);
+        Task CopyElementUsage(ElementUsage elementUsage, ElementDefinition targetElementDefinition, DomainOfExpertise owner, ISession session, IEnumerable<Option> excludedOptions);
 
         /// <summary>
         /// Method for creating a <see cref="BinaryRelationship"/> for requirement verification between a <see cref="ParameterOrOverrideBase"/> and a <see cref="RelationalExpression"/>.

@@ -394,7 +394,7 @@ namespace CDP4ProductTree.ViewModels
         {
             try
             {
-                var excludedOptions = (this.TopContainerViewModel as ProductTreeViewModel)?.GetExcludedOptionsForDrop(elementUsage);
+                var excludedOptions = (this.TopContainerViewModel as ProductTreeViewModel)?.GetExcludedOptionsForDrop(elementUsage, dropInfo.Effects == DragDropEffects.Copy);
 
                 switch (dropInfo.Effects)
                 {
@@ -402,7 +402,8 @@ namespace CDP4ProductTree.ViewModels
                         await this.ThingCreator.MoveElementUsage(elementUsage, this.Thing, this.Session, excludedOptions);
                         break;
                     case DragDropEffects.Copy:
-                        await this.ThingCreator.CopyElementUsage(elementUsage, this.Thing, this.Session, excludedOptions);
+                        var currentDomain = this.Session.QuerySelectedDomainOfExpertise(this.Thing.GetContainerOfType<Iteration>());
+                        await this.ThingCreator.CopyElementUsage(elementUsage, this.Thing, currentDomain, this.Session, excludedOptions);
                         break;
                 }
             }

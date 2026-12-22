@@ -269,6 +269,7 @@ namespace CDP4EngineeringModel.Tests.Utilities
             var category = new Category(Guid.NewGuid(), this.cache, null);
             var keptOption = new Option(Guid.NewGuid(), this.cache, null);
             var newOption = new Option(Guid.NewGuid(), this.cache, null);
+            var copyOwner = new DomainOfExpertise(Guid.NewGuid(), this.cache, null);
             elementUsage.Category.Add(category);
             elementUsage.ExcludeOption.Add(keptOption);
             elementUsage.InterfaceEnd = InterfaceEndKind.INPUT;
@@ -276,7 +277,7 @@ namespace CDP4EngineeringModel.Tests.Utilities
             OperationContainer writtenContainer = null;
             this.session.Setup(x => x.Write(It.IsAny<OperationContainer>())).Callback<OperationContainer>(x => writtenContainer = x).Returns(Task.CompletedTask);
 
-            await this.thingCreator.CopyElementUsage(elementUsage, targetDefinition, this.session.Object, null);
+            await this.thingCreator.CopyElementUsage(elementUsage, targetDefinition, copyOwner, this.session.Object, null);
 
             var copy = WrittenUsage(writtenContainer);
             var container = writtenContainer.Operations.Select(x => x.ModifiedThing).OfType<CDP4Common.DTO.ElementDefinition>().Single();
@@ -284,7 +285,7 @@ namespace CDP4EngineeringModel.Tests.Utilities
             Assert.That(copy.Iid, Is.Not.EqualTo(elementUsage.Iid));
             Assert.That(copy.Name, Is.EqualTo(elementUsage.Name));
             Assert.That(copy.ShortName, Is.EqualTo(elementUsage.ShortName));
-            Assert.That(copy.Owner, Is.EqualTo(elementUsage.Owner.Iid));
+            Assert.That(copy.Owner, Is.EqualTo(copyOwner.Iid));
             Assert.That(copy.ElementDefinition, Is.EqualTo(elementUsage.ElementDefinition.Iid));
             Assert.That(copy.InterfaceEnd, Is.EqualTo(InterfaceEndKind.INPUT));
             Assert.That(copy.Category, Is.EquivalentTo(new[] { category.Iid }));
@@ -293,13 +294,19 @@ namespace CDP4EngineeringModel.Tests.Utilities
             Assert.That(container.Iid, Is.EqualTo(targetDefinition.Iid));
             Assert.That(container.ContainedElement, Does.Contain(copy.Iid));
 
-            await this.thingCreator.CopyElementUsage(elementUsage, targetDefinition, this.session.Object, new[] { newOption });
+            await this.thingCreator.CopyElementUsage(elementUsage, targetDefinition, copyOwner, this.session.Object, new[] { newOption });
             Assert.That(WrittenUsage(writtenContainer).ExcludeOption, Is.EquivalentTo(new[] { newOption.Iid }));
 
-            Assert.ThrowsAsync<ArgumentNullException>(async () => await this.thingCreator.CopyElementUsage(null, targetDefinition, this.session.Object, null));
-            Assert.ThrowsAsync<ArgumentNullException>(async () => await this.thingCreator.CopyElementUsage(elementUsage, null, this.session.Object, null));
-            Assert.ThrowsAsync<ArgumentNullException>(async () => await this.thingCreator.CopyElementUsage(elementUsage, targetDefinition, null, null));
-            Assert.ThrowsAsync<Exception>(async () => await this.thingCreator.CopyElementUsage(elementUsage, targetDefinition, this.sessionThatThrowsException.Object, null));
+            var sourceDefinition = (ElementDefinition)elementUsage.Container;
+            sourceDefinition.ContainedElement.Add(new ElementUsage(Guid.NewGuid(), this.cache, null) { ShortName = "usage_1" });
+            await this.thingCreator.CopyElementUsage(elementUsage, sourceDefinition, copyOwner, this.session.Object, null);
+            Assert.That(WrittenUsage(writtenContainer).ShortName, Is.EqualTo("usage_2"));
+
+            Assert.ThrowsAsync<ArgumentNullException>(async () => await this.thingCreator.CopyElementUsage(null, targetDefinition, copyOwner, this.session.Object, null));
+            Assert.ThrowsAsync<ArgumentNullException>(async () => await this.thingCreator.CopyElementUsage(elementUsage, null, copyOwner, this.session.Object, null));
+            Assert.ThrowsAsync<ArgumentNullException>(async () => await this.thingCreator.CopyElementUsage(elementUsage, targetDefinition, null, this.session.Object, null));
+            Assert.ThrowsAsync<ArgumentNullException>(async () => await this.thingCreator.CopyElementUsage(elementUsage, targetDefinition, copyOwner, null, null));
+            Assert.ThrowsAsync<Exception>(async () => await this.thingCreator.CopyElementUsage(elementUsage, targetDefinition, copyOwner, this.sessionThatThrowsException.Object, null));
         }
 
         private static CDP4Common.DTO.ElementUsage WrittenUsage(OperationContainer operationContainer) =>

@@ -135,6 +135,18 @@ namespace CDP4Composition.Tests.DragDrop
         }
 
         [Test]
+        public void VerifyThatDifferentIterationReturnsNone()
+        {
+            var otherIteration = new Iteration(Guid.NewGuid(), null, null);
+            ((EngineeringModel)this.iteration.Container).Iteration.Add(otherIteration);
+            var foreignDefinition = new ElementDefinition(Guid.NewGuid(), null, null);
+            otherIteration.Element.Add(foreignDefinition);
+
+            Assert.That(ElementUsageDropValidator.GetDropEffect(this.elementUsage, foreignDefinition, this.permissionService.Object), Is.EqualTo(DragDropEffects.None));
+            Assert.That(ElementUsageDropValidator.GetDropEffect(this.elementUsage, foreignDefinition, this.permissionService.Object, DragDropKeyStates.ControlKey), Is.EqualTo(DragDropEffects.None));
+        }
+
+        [Test]
         public void VerifyGetDropEffectWithKeyStates()
         {
             const DragDropKeyStates ctrl = DragDropKeyStates.LeftMouseButton | DragDropKeyStates.ControlKey;

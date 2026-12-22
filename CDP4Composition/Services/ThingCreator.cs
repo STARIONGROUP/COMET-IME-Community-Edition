@@ -380,14 +380,17 @@ namespace CDP4Composition.Services
         /// <param name="targetElementDefinition">
         /// The <see cref="ElementDefinition"/> that contains the copy.
         /// </param>
+        /// <param name="owner">
+        /// The <see cref="DomainOfExpertise"/> that owns the copy.
+        /// </param>
         /// <param name="session">
         /// The <see cref="ISession"/> in which the copy is created.
         /// </param>
         /// <param name="excludedOptions">
         /// The <see cref="Option"/>s the copy is excluded from, or <c>null</c> to take over the exclusions of <paramref name="elementUsage"/>.
         /// </param>
-        /// <exception cref="ArgumentNullException">When <paramref name="elementUsage"/>, <paramref name="targetElementDefinition"/> or <paramref name="session"/> is <c>null</c>.</exception>
-        public async Task CopyElementUsage(ElementUsage elementUsage, ElementDefinition targetElementDefinition, ISession session, IEnumerable<Option> excludedOptions)
+        /// <exception cref="ArgumentNullException">When <paramref name="elementUsage"/>, <paramref name="targetElementDefinition"/>, <paramref name="owner"/> or <paramref name="session"/> is <c>null</c>.</exception>
+        public async Task CopyElementUsage(ElementUsage elementUsage, ElementDefinition targetElementDefinition, DomainOfExpertise owner, ISession session, IEnumerable<Option> excludedOptions)
         {
             if (elementUsage == null)
             {
@@ -399,6 +402,11 @@ namespace CDP4Composition.Services
                 throw new ArgumentNullException(nameof(targetElementDefinition), "The targetElementDefinition must not be null");
             }
 
+            if (owner == null)
+            {
+                throw new ArgumentNullException(nameof(owner), "The owner must not be null");
+            }
+
             if (session == null)
             {
                 throw new ArgumentNullException(nameof(session), "The session may not be null");
@@ -407,8 +415,8 @@ namespace CDP4Composition.Services
             var copy = new ElementUsage
             {
                 Name = elementUsage.Name,
-                ShortName = elementUsage.ShortName,
-                Owner = elementUsage.Owner,
+                ShortName = GetUniqueShortName(elementUsage.ShortName, targetElementDefinition),
+                Owner = owner,
                 ElementDefinition = elementUsage.ElementDefinition,
                 InterfaceEnd = elementUsage.InterfaceEnd
             };
@@ -483,6 +491,21 @@ namespace CDP4Composition.Services
                        .Any(
                            x => x is BinaryRelationship relationship
                                 && (relationship.Source.Iid == parameter.Iid));
+        }
+
+        /// <summary>
+        /// Gets a short-name that no <see cref="ElementUsage"/> contained in <paramref name="container"/> uses yet.
+        /// </summary>
+        /// <param name="shortName">The preferred short-name.</param>
+        /// <param name="container">The <see cref="ElementDefinition"/> that will contain the <see cref="ElementUsage"/>.</param>
+        /// <returns><paramref name="shortName"/> when it is free, otherwise <paramref name="shortName"/> followed by the lowest free <c>_n</c> suffix.</returns>
+        private static string GetUniqueShortName(string shortName, ElementDefinition container)
+        {
+            var takenShortNames = container.ContainedElement.Select(x => x.ShortName).ToHashSet();
+
+            return takenShortNames.Contains(shortName)
+                ? Enumerable.Range(1, int.MaxValue).Select(index => $"{shortName}_{index}").First(candidate => !takenShortNames.Contains(candidate))
+                : shortName;
         }
     }
 }
