@@ -10,6 +10,7 @@ namespace CDP4EngineeringModel.Tests.Utilities
 {
     using System;
     using System.Collections.Concurrent;
+    using System.Collections.Generic;
     using System.Linq;
     using System.Threading.Tasks;
     using CDP4Common.CommonData;
@@ -247,6 +248,29 @@ namespace CDP4EngineeringModel.Tests.Utilities
             await this.thingCreator.MoveElementUsage(elementUsage, targetDefinition, this.session.Object);
 
             this.session.Verify(x => x.Write(It.IsAny<OperationContainer>()));
+        }
+
+        [Test]
+        public async Task VerifyThatMoveElementUsageSetsExcludedOptions()
+        {
+            var elementUsage = this.SetupElementUsageToRelocate(out var targetDefinition);
+            var keptOption = new Option(Guid.NewGuid(), null, null);
+            var includedOption = new Option(Guid.NewGuid(), null, null);
+            elementUsage.ExcludeOption.AddRange(new[] { keptOption, includedOption });
+
+            var writtenExclusions = new List<List<Guid>>();
+
+            this.session.Setup(x => x.Write(It.IsAny<OperationContainer>()))
+                .Callback<OperationContainer>(container => writtenExclusions.Add(
+                    container.Operations.Select(x => x.ModifiedThing).OfType<CDP4Common.DTO.ElementUsage>().Single().ExcludeOption.ToList()))
+                .Returns(Task.CompletedTask);
+
+            await this.thingCreator.MoveElementUsage(elementUsage, targetDefinition, this.session.Object, new[] { keptOption });
+            await this.thingCreator.MoveElementUsage(elementUsage, targetDefinition, this.session.Object, null);
+
+            Assert.That(writtenExclusions[0], Is.EquivalentTo(new[] { keptOption.Iid }));
+            Assert.That(writtenExclusions[1], Is.EquivalentTo(new[] { keptOption.Iid, includedOption.Iid }));
+            Assert.That(elementUsage.ExcludeOption, Is.EquivalentTo(new[] { keptOption, includedOption }));
         }
 
         [Test]

@@ -54,6 +54,10 @@ namespace CDP4ProductTree.ViewModels
     using CDP4Dal.Events;
     using CDP4Dal.Operations;
 
+    using CDP4ProductTree.Utilities;
+
+    using CommonServiceLocator;
+
     using ReactiveUI;
 
     /// <summary>
@@ -127,6 +131,21 @@ namespace CDP4ProductTree.ViewModels
         private bool isDropElementDefinitionToAllOptionsEnabled;
 
         /// <summary>
+        /// Backing field for <see cref="CanCutElementUsage"/>
+        /// </summary>
+        private bool canCutElementUsage;
+
+        /// <summary>
+        /// Backing field for <see cref="CanPasteElementUsage"/>
+        /// </summary>
+        private bool canPasteElementUsage;
+
+        /// <summary>
+        /// Backing field for <see cref="ThingCreator"/>
+        /// </summary>
+        private IThingCreator thingCreator;
+
+        /// <summary>
         /// The Panel Caption
         /// </summary>
         private const string PanelCaption = "Product Tree";
@@ -169,6 +188,8 @@ namespace CDP4ProductTree.ViewModels
                 .Subscribe(iteration1 => this.SetTopElement(iteration1));
 
             this.Disposables.Add(iterationSubscription);
+
+            this.Disposables.Add(ElementUsageClipboard.Changed.Subscribe(_ => this.ComputeCutPastePermission()));
 
             this.SetTopElement(
                 iteration, 
@@ -293,6 +314,43 @@ namespace CDP4ProductTree.ViewModels
         /// Gets the <see cref="ReactiveCommand"/> to exclude the selected <see cref="ElementUsage"/> from the current <see cref="Option"/>
         /// </summary>
         public ReactiveCommand<Unit, Unit> RemoveUsageFromOptionCommand { get; private set; }
+
+        /// <summary>
+        /// Gets a value indicating whether the selected row is an <see cref="ElementUsage"/> that can be cut
+        /// </summary>
+        public bool CanCutElementUsage
+        {
+            get => this.canCutElementUsage;
+            private set => this.RaiseAndSetIfChanged(ref this.canCutElementUsage, value);
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether the cut <see cref="ElementUsage"/> can be pasted into the selected row
+        /// </summary>
+        public bool CanPasteElementUsage
+        {
+            get => this.canPasteElementUsage;
+            private set => this.RaiseAndSetIfChanged(ref this.canPasteElementUsage, value);
+        }
+
+        /// <summary>
+        /// Gets the <see cref="ReactiveCommand"/> to mark the selected <see cref="ElementUsage"/> to be moved by a paste in any open product tree
+        /// </summary>
+        public ReactiveCommand<Unit, Unit> CutElementUsageCommand { get; private set; }
+
+        /// <summary>
+        /// Gets the <see cref="ReactiveCommand"/> to move the cut <see cref="ElementUsage"/> into the <see cref="ElementDefinition"/> of the selected row
+        /// </summary>
+        public ReactiveCommand<Unit, Unit> PasteElementUsageCommand { get; private set; }
+
+        /// <summary>
+        /// Gets or sets the <see cref="IThingCreator"/> that is used to move a pasted <see cref="ElementUsage"/>
+        /// </summary>
+        public IThingCreator ThingCreator
+        {
+            get => this.thingCreator = this.thingCreator ?? ServiceLocator.Current.GetInstance<IThingCreator>();
+            set => this.thingCreator = value;
+        }
 
         /// <summary>
         /// Gets the Top <see cref="ElementDefinition"/> for this <see cref="Option"/>
@@ -422,6 +480,9 @@ namespace CDP4ProductTree.ViewModels
 
             this.ToggleUsageNamesCommand = ReactiveCommandCreator.Create(this.ToggleDisplayShortNamesOn);
 
+            this.CutElementUsageCommand = ReactiveCommandCreator.Create(this.ExecuteCutElementUsage, this.WhenAnyValue(vm => vm.CanCutElementUsage));
+            this.PasteElementUsageCommand = ReactiveCommandCreator.CreateAsyncTask(this.ExecutePasteElementUsage, this.WhenAnyValue(vm => vm.CanPasteElementUsage));
+
             this.RemoveUsageFromOptionCommand = ReactiveCommandCreator.CreateAsyncTask(
                 this.ExecuteRemoveUsageFromOption,
                 this.WhenAnyValue(x => x.SelectedThing).Select(this.CanRemoveUsageFromOption));
@@ -460,6 +521,7 @@ namespace CDP4ProductTree.ViewModels
 
             this.CanCreateParameterGroup = this.PermissionService.CanWrite(ClassKind.ParameterGroup, this.Thing);
             this.IsDropElementDefinitionToAllOptionsEnabled = this.PermissionService.CanWrite(ClassKind.ElementUsage, this.Thing.Container);
+            this.ComputeCutPastePermission();
 
             var parameterOrOverrideRow = this.SelectedThing as ParameterOrOverrideBaseRowViewModel;
 
@@ -527,6 +589,16 @@ namespace CDP4ProductTree.ViewModels
                 }
 
                 this.ContextMenu.Add(new ContextMenuItemViewModel("Remove Usage from this Option", "", this.RemoveUsageFromOptionCommand, MenuItemKind.Delete, ClassKind.ElementUsage));
+            }
+
+            if (this.SelectedThing is ElementUsageRowViewModel)
+            {
+                this.ContextMenu.Add(new ContextMenuItemViewModel("Cut Element Usage", "CTRL+X", this.CutElementUsageCommand, MenuItemKind.None, ClassKind.ElementUsage));
+            }
+
+            if (this.SelectedThing is ElementDefinitionRowViewModel || this.SelectedThing is ElementUsageRowViewModel)
+            {
+                this.ContextMenu.Add(new ContextMenuItemViewModel("Paste Element Usage", "CTRL+V", this.PasteElementUsageCommand, MenuItemKind.None, ClassKind.ElementUsage));
             }
 
             if (this.SelectedThing is ParameterGroupRowViewModel parameterGroupRow)
@@ -845,6 +917,97 @@ namespace CDP4ProductTree.ViewModels
             row is ElementUsageRowViewModel usageRow
             && !usageRow.Thing.ExcludeOption.Contains(this.Thing)
             && this.PermissionService.CanWrite(usageRow.Thing);
+
+        /// <summary>
+        /// Computes whether the <see cref="CutElementUsageCommand"/> and <see cref="PasteElementUsageCommand"/> shall be enabled
+        /// </summary>
+        private void ComputeCutPastePermission()
+        {
+            this.CanCutElementUsage = this.SelectedThing is ElementUsageRowViewModel usageRow && this.PermissionService.CanWrite(usageRow.Thing);
+            this.CanPasteElementUsage = this.IsPasteAllowed(ElementUsageClipboard.CutElementUsage, this.GetPasteTarget());
+        }
+
+        /// <summary>
+        /// Gets the <see cref="ElementDefinition"/> that a paste on the selected row targets
+        /// </summary>
+        /// <returns>The top element, the <see cref="ElementDefinition"/> referenced by the selected <see cref="ElementUsage"/>, or <c>null</c> for any other row</returns>
+        private ElementDefinition GetPasteTarget()
+        {
+            switch (this.SelectedThing)
+            {
+                case ElementDefinitionRowViewModel definitionRow:
+                    return definitionRow.Thing;
+                case ElementUsageRowViewModel usageRow:
+                    return usageRow.Thing.ElementDefinition;
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>
+        /// Checks whether an <see cref="ElementUsage"/> can be moved into an <see cref="ElementDefinition"/> of this product tree
+        /// </summary>
+        /// <param name="elementUsage">The cut <see cref="ElementUsage"/>, or <c>null</c> when nothing is cut</param>
+        /// <param name="target">The <see cref="ElementDefinition"/> to paste into, or <c>null</c> when the selected row is no valid target</param>
+        /// <returns><c>true</c> when the <see cref="ElementUsage"/> still exists in the same <see cref="Iteration"/> and may be moved</returns>
+        private bool IsPasteAllowed(ElementUsage elementUsage, ElementDefinition target) =>
+            elementUsage != null
+            && target != null
+            && this.Session.Assembler.Cache.TryGetValue(elementUsage.CacheKey, out var cachedThing)
+            && cachedThing.Value == elementUsage
+            && elementUsage.GetContainerOfType<Iteration>() == target.GetContainerOfType<Iteration>()
+            && this.PermissionService.CanWrite(elementUsage)
+            && ElementUsageDropValidator.GetDropEffect(elementUsage, target, this.PermissionService) == DragDropEffects.Move;
+
+        /// <summary>
+        /// Execute the <see cref="CutElementUsageCommand"/>
+        /// </summary>
+        private void ExecuteCutElementUsage()
+        {
+            if (this.SelectedThing is ElementUsageRowViewModel usageRow)
+            {
+                ElementUsageClipboard.CutElementUsage = usageRow.Thing;
+            }
+        }
+
+        /// <summary>
+        /// Execute the <see cref="PasteElementUsageCommand"/>
+        /// </summary>
+        /// <returns>An awaitable <see cref="Task"/></returns>
+        private async Task ExecutePasteElementUsage()
+        {
+            var elementUsage = ElementUsageClipboard.CutElementUsage;
+            var target = this.GetPasteTarget();
+
+            // the model may have changed since the command was enabled
+            if (!this.IsPasteAllowed(elementUsage, target))
+            {
+                this.Feedback = "The cut Element Usage can no longer be pasted here.";
+                this.ComputeCutPastePermission();
+                return;
+            }
+
+            try
+            {
+                this.IsBusy = true;
+
+                // the pasted usage has to be visible in the product tree it is pasted in
+                var excludedOptions = elementUsage.ExcludeOption.Where(x => x != this.Thing).ToList();
+                await this.ThingCreator.MoveElementUsage(elementUsage, target, this.Session, excludedOptions);
+
+                ElementUsageClipboard.CutElementUsage = null;
+                this.Feedback = string.Empty;
+            }
+            catch (Exception ex)
+            {
+                logger.Error(ex, "The cut Element Usage could not be pasted");
+                this.Feedback = ex.Message;
+            }
+            finally
+            {
+                this.IsBusy = false;
+            }
+        }
 
         /// <summary>
         /// Execute the <see cref="ToggleUsageNamesCommand"/>

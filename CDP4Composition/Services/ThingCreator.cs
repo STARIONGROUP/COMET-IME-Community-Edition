@@ -307,7 +307,26 @@ namespace CDP4Composition.Services
         /// <param name="session">
         /// The <see cref="ISession"/> in which the move is performed.
         /// </param>
-        public async Task MoveElementUsage(ElementUsage elementUsage, ElementDefinition targetElementDefinition, ISession session)
+        public Task MoveElementUsage(ElementUsage elementUsage, ElementDefinition targetElementDefinition, ISession session) =>
+            this.MoveElementUsage(elementUsage, targetElementDefinition, session, null);
+
+        /// <summary>
+        /// Moves an existing <see cref="ElementUsage"/> into another <see cref="ElementDefinition"/> and sets the <see cref="Option"/>s it is excluded from.
+        /// </summary>
+        /// <param name="elementUsage">
+        /// The <see cref="ElementUsage"/> that is to be moved.
+        /// </param>
+        /// <param name="targetElementDefinition">
+        /// The <see cref="ElementDefinition"/> that becomes the new container of the <see cref="ElementUsage"/>.
+        /// </param>
+        /// <param name="session">
+        /// The <see cref="ISession"/> in which the move is performed.
+        /// </param>
+        /// <param name="excludedOptions">
+        /// The <see cref="Option"/>s the moved <see cref="ElementUsage"/> is excluded from, or <c>null</c> to keep its current exclusions.
+        /// </param>
+        /// <exception cref="ArgumentNullException">When <paramref name="elementUsage"/>, <paramref name="targetElementDefinition"/> or <paramref name="session"/> is <c>null</c>.</exception>
+        public async Task MoveElementUsage(ElementUsage elementUsage, ElementDefinition targetElementDefinition, ISession session, IEnumerable<Option> excludedOptions)
         {
             if (elementUsage == null)
             {
@@ -329,6 +348,12 @@ namespace CDP4Composition.Services
             var transaction = new ThingTransaction(transactionContext);
 
             var usageClone = elementUsage.Clone(false);
+
+            if (excludedOptions != null)
+            {
+                usageClone.ExcludeOption = excludedOptions.ToList();
+            }
+
             transaction.CreateOrUpdate(usageClone);
 
             var elementDefinitionClone = targetElementDefinition.Clone(false);

@@ -45,6 +45,7 @@ namespace ProductTree.Tests
     using CDP4Composition.Mvvm;
     using CDP4Composition.Navigation;
     using CDP4Composition.Navigation.Interfaces;
+    using CDP4Composition.Services;
     using CDP4Composition.Services.NestedElementTreeService;
     using CDP4Composition.ViewModels;
 
@@ -753,7 +754,106 @@ namespace ProductTree.Tests
             var elemDef = vm.TopElement.Single();
             vm.SelectedThing = elemDef;
             vm.PopulateContextMenu();
-            Assert.AreEqual(6, vm.ContextMenu.Count);
+            Assert.AreEqual(7, vm.ContextMenu.Count);
+        }
+
+        [Test]
+        public async Task VerifyCutAndPasteElementUsage()
+        {
+            var sourceDefinition = new ElementDefinition(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = "source" };
+            var targetDefinition = new ElementDefinition(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = "target" };
+            var movedDefinition = new ElementDefinition(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = "moved" };
+            this.iteration.Element.AddRange(new[] { sourceDefinition, targetDefinition, movedDefinition });
+
+            var sourceUsage = new ElementUsage(Guid.NewGuid(), this.assembler.Cache, this.uri) { ElementDefinition = sourceDefinition };
+            var targetUsage = new ElementUsage(Guid.NewGuid(), this.assembler.Cache, this.uri) { ElementDefinition = targetDefinition };
+            this.elementDef.ContainedElement.AddRange(new[] { sourceUsage, targetUsage });
+
+            var otherOption = new Option(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "other", ShortName = "other" };
+            var thirdOption = new Option(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "third", ShortName = "third" };
+            this.iteration.Option.AddRange(new[] { otherOption, thirdOption });
+
+            var movedUsage = new ElementUsage(Guid.NewGuid(), this.assembler.Cache, this.uri) { ElementDefinition = movedDefinition };
+            movedUsage.ExcludeOption.AddRange(new[] { otherOption, thirdOption });
+            sourceDefinition.ContainedElement.Add(movedUsage);
+            this.assembler.Cache.TryAdd(movedUsage.CacheKey, new Lazy<Thing>(() => movedUsage));
+
+            var thingCreator = new Mock<IThingCreator>();
+            var sourceTree = new ProductTreeViewModel(this.option, this.session.Object, null, null, null, null);
+            var targetTree = new ProductTreeViewModel(otherOption, this.session.Object, null, null, null, null) { ThingCreator = thingCreator.Object };
+            await this.DelayedCheck(() => sourceTree.SingleRunBackgroundWorker == null && targetTree.SingleRunBackgroundWorker == null);
+
+            var movedRow = new ElementUsageRowViewModel(movedUsage, this.option, this.session.Object, sourceTree);
+            var sourceRow = new ElementUsageRowViewModel(sourceUsage, otherOption, this.session.Object, targetTree);
+            var targetRow = new ElementUsageRowViewModel(targetUsage, otherOption, this.session.Object, targetTree);
+            var movedInTargetRow = new ElementUsageRowViewModel(movedUsage, otherOption, this.session.Object, targetTree);
+
+            // the target row is selected before the cut, so the other tree has to be notified
+            targetTree.SelectedThing = targetRow;
+            Assert.That(targetTree.CanPasteElementUsage, Is.False);
+
+            sourceTree.SelectedThing = sourceTree.TopElement.Single();
+            Assert.That(sourceTree.CanCutElementUsage, Is.False);
+
+            this.permissionService.Setup(x => x.CanWrite(movedUsage)).Returns(false);
+            sourceTree.SelectedThing = movedRow;
+            Assert.That(sourceTree.CanCutElementUsage, Is.False);
+
+            this.permissionService.Setup(x => x.CanWrite(movedUsage)).Returns(true);
+            sourceTree.ComputePermission();
+            Assert.That(sourceTree.CanCutElementUsage, Is.True);
+            Assert.That(sourceTree.ContextMenu.Select(x => x.Header), Is.SupersetOf(new[] { "Cut Element Usage", "Paste Element Usage" }));
+
+            await sourceTree.CutElementUsageCommand.Execute();
+            Assert.That(targetTree.CanPasteElementUsage, Is.True);
+            this.session.Verify(x => x.Write(It.IsAny<OperationContainer>()), Times.Never);
+
+            // the current container and the usage itself are no valid targets, the top element is
+            targetTree.SelectedThing = sourceRow;
+            Assert.That(targetTree.CanPasteElementUsage, Is.False);
+            targetTree.SelectedThing = movedInTargetRow;
+            Assert.That(targetTree.CanPasteElementUsage, Is.False);
+            targetTree.SelectedThing = targetTree.TopElement.Single();
+            Assert.That(targetTree.CanPasteElementUsage, Is.True);
+            targetTree.SelectedThing = targetRow;
+
+            // a definition in another iteration of the same model is no valid target
+            var otherIteration = new Iteration(Guid.NewGuid(), this.assembler.Cache, this.uri);
+            this.model.Iteration.Add(otherIteration);
+            this.iteration.Element.Remove(targetDefinition);
+            otherIteration.Element.Add(targetDefinition);
+            targetTree.ComputePermission();
+            Assert.That(targetTree.CanPasteElementUsage, Is.False);
+            otherIteration.Element.Remove(targetDefinition);
+            this.iteration.Element.Add(targetDefinition);
+            targetTree.ComputePermission();
+
+            // a failed move keeps the usage on the clipboard
+            thingCreator.Setup(x => x.MoveElementUsage(movedUsage, targetDefinition, this.session.Object, It.IsAny<IEnumerable<Option>>())).ThrowsAsync(new InvalidOperationException("move failed"));
+            await targetTree.PasteElementUsageCommand.Execute();
+            Assert.That(targetTree.Feedback, Is.EqualTo("move failed"));
+            Assert.That(targetTree.IsBusy, Is.False);
+            Assert.That(targetTree.CanPasteElementUsage, Is.True);
+
+            // a usage that was deleted after the cut is not moved
+            thingCreator.Reset();
+            this.assembler.Cache.TryRemove(movedUsage.CacheKey, out var cachedUsage);
+            await targetTree.PasteElementUsageCommand.Execute();
+            thingCreator.VerifyNoOtherCalls();
+            Assert.That(targetTree.CanPasteElementUsage, Is.False);
+
+            this.assembler.Cache.TryAdd(movedUsage.CacheKey, cachedUsage);
+            targetTree.ComputePermission();
+            await targetTree.PasteElementUsageCommand.Execute();
+
+            thingCreator.Verify(
+                x => x.MoveElementUsage(movedUsage, targetDefinition, this.session.Object, It.Is<IEnumerable<Option>>(options => options.Single() == thirdOption)),
+                Times.Once);
+
+            Assert.That(targetTree.CanPasteElementUsage, Is.False);
+
+            sourceTree.Dispose();
+            targetTree.Dispose();
         }
 
         [Test]

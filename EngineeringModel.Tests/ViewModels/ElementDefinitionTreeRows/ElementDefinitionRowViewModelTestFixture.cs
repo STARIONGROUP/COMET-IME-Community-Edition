@@ -647,6 +647,11 @@ namespace CDP4EngineeringModel.Tests.ViewModels.ElementDefinitionTreeRows
             throw new Exception("The Element Usage could not be moved");
         }
 
+        public Task MoveElementUsage(ElementUsage elementUsage, ElementDefinition targetElementDefinition, ISession session, IEnumerable<Option> excludedOptions)
+        {
+            throw new Exception("The Element Usage could not be moved");
+        }
+
         /// <summary>
         /// Method for creating a <see cref="BinaryRelationship"/> between a <see cref="ParameterOrOverrideBase"/> and a <see cref="RelationalExpression"/>.
         /// </summary>

@@ -192,6 +192,8 @@
             <dxg:TreeListControl.InputBindings>
                 <KeyBinding Gesture="CTRL+I" Command="{Binding Path=InspectCommand}"></KeyBinding>
                 <KeyBinding Gesture="CTRL+E" Command="{Binding Path=UpdateCommand}"></KeyBinding>
+                <KeyBinding Gesture="CTRL+X" Command="{Binding Path=CutElementUsageCommand}"></KeyBinding>
+                <KeyBinding Gesture="CTRL+V" Command="{Binding Path=PasteElementUsageCommand}"></KeyBinding>
             </dxg:TreeListControl.InputBindings>
         </dxg:TreeListControl>
 
