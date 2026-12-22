@@ -6,6 +6,7 @@
 
 namespace CDP4Composition.DragDrop
 {
+    using System;
     using System.Collections;
     using System.Windows;
     using System.Windows.Controls;
@@ -13,11 +14,18 @@ namespace CDP4Composition.DragDrop
 
     using DevExpress.Xpf.Grid;
 
+    using NLog;
+
     /// <summary>
     /// The purpose of the <see cref="DragInfo"/> class is to carry information about a drag operation
     /// </summary>
     public class DragInfo : IDragInfo
     {
+        /// <summary>
+        /// The current logger
+        /// </summary>
+        private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
+
         /// <summary>
         /// Initializes a new instance of the <see cref="DragInfo"/> class.
         /// </summary>
@@ -81,15 +89,24 @@ namespace CDP4Composition.DragDrop
         /// <returns>The row under the mouse, or null when the mouse is not over a row</returns>
         private static object GetRowUnderMouse(DataControlBase dataControl, MouseButtonEventArgs e)
         {
-            IDataViewHitInfo hitInfo = dataControl switch
+            try
             {
-                TreeListControl { View: { } treeListView } => treeListView.CalcHitInfo(e.GetPosition(treeListView)),
-                GridControl { View: TreeListView treeListView } => treeListView.CalcHitInfo(e.GetPosition(treeListView)),
-                GridControl { View: TableView tableView } => tableView.CalcHitInfo(e.GetPosition(tableView)),
-                _ => null
-            };
+                IDataViewHitInfo hitInfo = dataControl switch
+                {
+                    TreeListControl { View: { } treeListView } => treeListView.CalcHitInfo(e.GetPosition(treeListView)),
+                    GridControl { View: TreeListView treeListView } => treeListView.CalcHitInfo(e.GetPosition(treeListView)),
+                    GridControl { View: TableView tableView } => tableView.CalcHitInfo(e.GetPosition(tableView)),
+                    _ => null
+                };
 
-            return hitInfo is { InRow: true } ? dataControl.GetRow(hitInfo.RowHandle) : null;
+                return hitInfo is { InRow: true } ? dataControl.GetRow(hitInfo.RowHandle) : null;
+            }
+            catch (NullReferenceException ex)
+            {
+                // Same guard as in DropInfo: when the hit test fails, fall back to the current selection
+                Logger.Debug(ex);
+                return null;
+            }
         }
 
         /// <summary>
