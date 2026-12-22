@@ -287,7 +287,7 @@ namespace CDP4ProductTree.ViewModels
         {
             if (dropInfo.Payload is ElementUsage elementUsage)
             {
-                dropInfo.Effects = ElementUsageDropValidator.GetDropEffect(elementUsage, this.Thing.ElementDefinition, this.PermissionService);
+                dropInfo.Effects = ElementUsageDropValidator.GetDropEffect(elementUsage, this.Thing.ElementDefinition, this.PermissionService, dropInfo.KeyStates, this.Option);
                 return;
             }
 
@@ -321,21 +321,16 @@ namespace CDP4ProductTree.ViewModels
         }
 
         /// <summary>
-        /// Handle the drop of an <see cref="ElementUsage"/> by moving it into the <see cref="ElementDefinition"/> referenced by this
-        /// usage, preserving its name, short-name, owner and contained <see cref="ParameterOverride"/>s.
+        /// Handle the drop of an <see cref="ElementUsage"/> by moving it into the <see cref="ElementDefinition"/> referenced by this usage, preserving
+        /// its name, short-name, owner and contained <see cref="ParameterOverride"/>s, or by copying it there when <see cref="DragDropEffects.Copy"/> applies.
         /// </summary>
         /// <param name="dropInfo">The <see cref="IDropInfo"/> containing the payload</param>
         /// <param name="elementUsage">The <see cref="ElementUsage"/></param>
         private async Task Drop(IDropInfo dropInfo, ElementUsage elementUsage)
         {
-            if (dropInfo.Effects != DragDropEffects.Move)
-            {
-                return;
-            }
-
             try
             {
-                await this.ThingCreator.MoveElementUsage(elementUsage, this.Thing.ElementDefinition, this.Session);
+                await ElementUsageDropHandler.Drop(elementUsage, this.Thing.ElementDefinition, dropInfo.Effects, this.TopContainerViewModel, this.ThingCreator, this.Session);
             }
             catch (Exception ex)
             {
@@ -609,6 +604,14 @@ namespace CDP4ProductTree.ViewModels
             {
                 this.RemoveElementUsage(elementUsage);
             }
+
+            // a usage that is excluded from the option has a listener but no row: left alive, that listener would add a row here once the usage
+            // is moved to another definition and included in the option
+            foreach (var elementUsage in this.elementUsageListenerCache.Keys.Except(currentUsages).ToList())
+            {
+                this.elementUsageListenerCache[elementUsage].Dispose();
+                this.elementUsageListenerCache.Remove(elementUsage);
+            }
         }
 
         /// <summary>
@@ -667,8 +670,6 @@ namespace CDP4ProductTree.ViewModels
             {
                 this.ContainedRows.RemoveAndDispose(row);
             }
-
-            this.elementUsageListenerCache.Remove(elementUsage);
         }
 
         /// <summary>

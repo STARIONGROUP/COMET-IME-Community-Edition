@@ -47,8 +47,23 @@ namespace CDP4Composition.DragDrop
         /// <param name="targetElementDefinition">The <see cref="ElementDefinition"/> that is the drop target.</param>
         /// <param name="permissionService">The <see cref="IPermissionService"/> used to check write permission.</param>
         /// <returns>The resulting <see cref="DragDropEffects"/>.</returns>
-        public static DragDropEffects GetDropEffect(ElementUsage elementUsage, ElementDefinition targetElementDefinition, IPermissionService permissionService)
+        public static DragDropEffects GetDropEffect(ElementUsage elementUsage, ElementDefinition targetElementDefinition, IPermissionService permissionService) =>
+            GetDropEffect(elementUsage, targetElementDefinition, permissionService, DragDropKeyStates.None);
+
+        /// <summary>
+        /// Computes the <see cref="DragDropEffects"/> for dropping an <see cref="ElementUsage"/> onto an <see cref="ElementDefinition"/>:
+        /// a copy when the Ctrl key is held, otherwise a move (re-parent).
+        /// </summary>
+        /// <param name="elementUsage">The <see cref="ElementUsage"/> being dragged.</param>
+        /// <param name="targetElementDefinition">The <see cref="ElementDefinition"/> that is the drop target.</param>
+        /// <param name="permissionService">The <see cref="IPermissionService"/> used to check write permission.</param>
+        /// <param name="keyStates">The <see cref="DragDropKeyStates"/> of the drag operation.</param>
+        /// <param name="targetOption">The <see cref="Option"/> of the browser that is the drop target, or <c>null</c> when it is not option-dependent.</param>
+        /// <returns>The resulting <see cref="DragDropEffects"/>.</returns>
+        public static DragDropEffects GetDropEffect(ElementUsage elementUsage, ElementDefinition targetElementDefinition, IPermissionService permissionService, DragDropKeyStates keyStates, Option targetOption = null)
         {
+            var isCopy = keyStates.HasFlag(DragDropKeyStates.ControlKey);
+
             if (elementUsage == null || targetElementDefinition == null)
             {
                 return DragDropEffects.None;
@@ -60,8 +75,8 @@ namespace CDP4Composition.DragDrop
                 return DragDropEffects.None;
             }
 
-            // moving between models is not supported
-            if (elementUsage.TopContainer != targetElementDefinition.TopContainer)
+            // moving between iterations is not supported
+            if (elementUsage.GetContainerOfType<Iteration>() != targetElementDefinition.GetContainerOfType<Iteration>())
             {
                 return DragDropEffects.None;
             }
@@ -72,8 +87,13 @@ namespace CDP4Composition.DragDrop
                 return DragDropEffects.None;
             }
 
-            // a move onto the usage's current container would be a no-op
-            if (elementUsage.Container == targetElementDefinition)
+            if (isCopy)
+            {
+                return DragDropEffects.Copy;
+            }
+
+            // a move onto the usage's current container would be a no-op, unless it includes the usage in the target option
+            if (elementUsage.Container == targetElementDefinition && !elementUsage.ExcludeOption.Contains(targetOption))
             {
                 return DragDropEffects.None;
             }
