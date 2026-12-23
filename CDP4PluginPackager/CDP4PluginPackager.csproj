@@ -1,33 +1,19 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
-		<TargetFramework>net48</TargetFramework>
+		<TargetFramework>net10.0</TargetFramework>
 		<LangVersion>latest</LangVersion>
 		<Authors>Starion Group S.A.</Authors>
 		<Company>Starion Group S.A.</Company>
 		<Description>CDP4-COMET Plugin Packager and Plugin Manifest generator</Description>
 		<Copyright>Copyright © Starion Group S.A.</Copyright>
 		<DocumentationFile />
-		<OutputPath />
-	</PropertyGroup>
-	<PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|x86' ">
-		<DebugType>pdbonly</DebugType>
+		<!-- The packager is a build tool that is started with the dotnet host from Sdk.Plugin.target: -->
+		<!-- it is always AnyCPU and always ends up in bin\$(Configuration)\$(TargetFramework), whatever the solution platform is -->
+		<PlatformTarget>AnyCPU</PlatformTarget>
 		<OutputPath>bin\$(Configuration)\</OutputPath>
 	</PropertyGroup>
-	<PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|x64'">
-		<OutputPath>bin\$(Configuration)\</OutputPath>
+	<PropertyGroup Condition=" '$(Configuration)' == 'Release' ">
 		<DebugType>pdbonly</DebugType>
-		<CodeAnalysisRuleSet>MinimumRecommendedRules.ruleset</CodeAnalysisRuleSet>
 	</PropertyGroup>
-	<Target Name="PostBuild" AfterTargets="PostBuildEvent" />
-	<ItemGroup>
-		<PackageReference Include="CDP4Common-CE" Version="30.3.2" />
-		<PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="11.0.1" />
-    <PackageReference Include="System.Text.Json" Version="11.0.1" />
-	</ItemGroup>
-	<ItemGroup>
-		<Reference Include="PresentationFramework" />
-		<Reference Include="System.ComponentModel.Composition" />
-		<Reference Include="System.IO.Compression" />
-	</ItemGroup>
 </Project>

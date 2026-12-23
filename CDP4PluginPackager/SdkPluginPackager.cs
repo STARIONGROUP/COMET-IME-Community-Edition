@@ -29,7 +29,6 @@ namespace CDP4PluginPackager
     using System;
     using System.IO;
     using System.Linq;
-    using System.Windows;
 
     using CDP4PluginPackager.Models.Sdk;
 
