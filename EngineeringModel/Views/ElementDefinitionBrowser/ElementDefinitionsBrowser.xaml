@@ -76,6 +76,7 @@
             <dxg:TreeListControl x:Name="TreeList"
                                  ItemsSource="{Binding ElementDefinitionRowViewModels}"
                                  SelectedItem="{Binding SelectedThing}"
+                                 SelectedItems="{Binding SelectedRows, Mode=TwoWay}"
                                  CurrentItem="{Binding FocusedRow, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                  SelectionMode="Row"
                                  service:GridUpdateService.UpdateStarted="{Binding HasUpdateStarted}">

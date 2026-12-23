@@ -100,16 +100,9 @@ namespace CDP4Composition.Mvvm
         private IRowViewModelBase<Thing> selectedThing;
 
         /// <summary>
-        /// The row that was selected last, kept so that the selection can be put back on the row that replaces it
-        /// when the browser rebuilds its rows
+        /// Backing field for <see cref="SelectedRows"/>
         /// </summary>
-        private IRowViewModelBase<Thing> lastSelectedRow;
-
-        /// <summary>
-        /// The <see cref="Thing"/>s from the root row down to <see cref="lastSelectedRow"/>, kept separately because
-        /// disposing a row clears the <see cref="ViewModelBase{T}.Thing"/> it holds
-        /// </summary>
-        private IReadOnlyList<Thing> lastSelectedRowPath;
+        private ReactiveList<IRowViewModelBase<Thing>> selectedRows;
 
         /// <summary>
         /// Backing field for <see cref="FocusedRow"/>
@@ -248,10 +241,12 @@ namespace CDP4Composition.Mvvm
             // The grid moves the focused row on arrow-key navigation without selecting it, which left the selection
             // pinned to the row that was last clicked. Everything driven by the selection, the property grid, the
             // context menu and the edit commands, then acted on that row instead of the one in view.
-            // Nulls are ignored: the grid clears the focused row while it repopulates.
+            // Nulls are ignored: the grid clears the focused row while it repopulates. A multi-row selection is left
+            // alone as well, because assigning the selection collapses it to one row and drag and drop carries the
+            // whole selection as its payload.
             this.Disposables.Add(
                 this.WhenAnyValue(vm => vm.FocusedRow)
-                    .Where(focusedRow => focusedRow != null)
+                    .Where(focusedRow => focusedRow != null && (this.SelectedRows?.Count ?? 0) <= 1)
                     .Subscribe(focusedRow => this.SelectedThing = focusedRow));
 
             var activePerson = this.Session.ActivePerson;
@@ -480,9 +475,14 @@ namespace CDP4Composition.Mvvm
         }
 
         /// <summary>
-        /// Gets the selected rows
+        /// Gets or sets the selected rows, which a grid binding its selection to this property keeps in step with the
+        /// rows the user has selected
         /// </summary>
-        public ReactiveList<IRowViewModelBase<Thing>> SelectedRows { get; protected set; }
+        public ReactiveList<IRowViewModelBase<Thing>> SelectedRows
+        {
+            get => this.selectedRows;
+            set => this.RaiseAndSetIfChanged(ref this.selectedRows, value);
+        }
 
         /// <summary>
         /// Gets or sets the focused row that represents a <see cref="Thing"/>
@@ -897,109 +897,14 @@ namespace CDP4Composition.Mvvm
 
             if (thing == null)
             {
-                this.RestoreSelectionOfRebuiltRow();
                 return;
             }
-
-            this.lastSelectedRow = this.SelectedThing;
-            this.lastSelectedRowPath = QueryRowPath(this.SelectedThing);
 
             this.Session.CDPMessageBus.SendMessage(new SelectedThingChangedEvent(thing, this.Session));
 
             this.SelectedThingClassKindString = thing.ClassKind == ClassKind.NotThing
                 ? string.Empty
                 : this.camelCaseToSpaceConverter.Convert(thing.ClassKind, null, null, null).ToString();
-        }
-
-        /// <summary>
-        /// Puts the selection back on the row that now represents the <see cref="Thing"/> whose row was rebuilt.
-        /// </summary>
-        private void RestoreSelectionOfRebuiltRow()
-        {
-            var lostRow = this.lastSelectedRow;
-            var lostRowPath = this.lastSelectedRowPath;
-
-            this.lastSelectedRow = null;
-            this.lastSelectedRowPath = null;
-
-            if (lostRow == null || lostRowPath == null || lostRowPath.Count == 0)
-            {
-                return;
-            }
-
-            // the selection can sit on a row the user has since navigated away from, and moving the focused row
-            // scrolls the tree, so the viewport is only moved when it was resting on the row that was rebuilt
-            var wasFocusedOnLostRow = this.FocusedRow == null || this.FocusedRow == lostRow;
-
-            var replacement = this.QueryRowAtPath(lostRowPath);
-
-            if (replacement == null || replacement == lostRow)
-            {
-                return;
-            }
-
-            this.SelectedThing = replacement;
-
-            if (wasFocusedOnLostRow)
-            {
-                this.FocusedRow = replacement;
-            }
-        }
-
-        /// <summary>
-        /// Queries the <see cref="Thing"/>s that lead from the root row of the browser down to <paramref name="row"/>.
-        /// </summary>
-        /// <param name="row">The row to compute the path of.</param>
-        /// <returns>
-        /// The <see cref="Thing"/> of each row along the way, the root row first; empty when the path cannot be
-        /// established because a row along it has already been disposed.
-        /// </returns>
-        private static IReadOnlyList<Thing> QueryRowPath(IRowViewModelBase<Thing> row)
-        {
-            var path = new List<Thing>();
-
-            for (var current = row; current != null; current = current.ContainerViewModel as IRowViewModelBase<Thing>)
-            {
-                if (current.Thing == null)
-                {
-                    return [];
-                }
-
-                path.Add(current.Thing);
-            }
-
-            path.Reverse();
-
-            return path;
-        }
-
-        /// <summary>
-        /// Queries the row that currently sits at <paramref name="path"/> in the row hierarchy of this browser.
-        /// </summary>
-        /// <param name="path">The path as computed by <see cref="QueryRowPath"/>.</param>
-        /// <returns>The row at the path, or null when the hierarchy no longer holds it.</returns>
-        /// <remarks>
-        /// The option, state and component rows of one <see cref="ParameterBase"/> share its <see cref="Thing"/> with
-        /// their siblings, so the path resolves to the first of them rather than to the exact one.
-        /// </remarks>
-        private IRowViewModelBase<Thing> QueryRowAtPath(IReadOnlyList<Thing> path)
-        {
-            var candidates = this.RootRowViewModels;
-            IRowViewModelBase<Thing> row = null;
-
-            foreach (var thing in path)
-            {
-                row = candidates.FirstOrDefault(candidate => candidate.Thing == thing);
-
-                if (row == null)
-                {
-                    return null;
-                }
-
-                candidates = row.ContainedRows.OfType<IRowViewModelBase<Thing>>();
-            }
-
-            return row;
         }
 
         /// <summary>

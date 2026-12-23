@@ -1635,57 +1635,6 @@ namespace CDP4EngineeringModel.Tests
         }
 
         [Test]
-        public async Task VerifyThatTheSelectionSurvivesARebuildOfTheSelectedRow()
-        {
-            var option = new Option(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "option", ShortName = "o" };
-            this.iteration.Option.Add(option);
-
-            var optionDependentParameter = new Parameter(Guid.NewGuid(), this.assembler.Cache, this.uri)
-            {
-                ParameterType = this.pt,
-                Owner = this.domain,
-                IsOptionDependent = true
-            };
-
-            var valueSet = new ParameterValueSet(Guid.NewGuid(), this.assembler.Cache, this.uri)
-            {
-                ActualOption = option,
-                Manual = new ValueArray<string>(new[] { "manual" }),
-                Reference = new ValueArray<string>(new[] { "reference" }),
-                Computed = new ValueArray<string>(new[] { "computed" }),
-                Published = new ValueArray<string>(new[] { "published" })
-            };
-
-            optionDependentParameter.ValueSet.Add(valueSet);
-            this.elementDef.Parameter.Add(optionDependentParameter);
-            this.iteration.Element.Add(this.elementDef);
-
-            var vm = new ElementDefinitionsBrowserViewModel(this.iteration, this.session.Object, null, null, null, null, null, null);
-            await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
-
-            var parameterRow = vm.ElementDefinitionRowViewModels
-                .Single(x => x.Thing == this.elementDef)
-                .ContainedRows.Single(x => x.Thing == optionDependentParameter);
-
-            var optionRow = parameterRow.ContainedRows.Single();
-            vm.SelectedThing = optionRow;
-
-            // a write echo for the parameter makes it rebuild every option row it contains
-            this.rev.SetValue(optionDependentParameter, 10);
-            this.messageBus.SendObjectChangeEvent(optionDependentParameter, EventKind.Updated);
-
-            var rebuiltOptionRow = parameterRow.ContainedRows.Single();
-
-            Assert.That(rebuiltOptionRow, Is.Not.SameAs(optionRow), "the row was expected to be rebuilt");
-
-            // the grid clears its selection once the selected item is no longer in its source
-            vm.SelectedThing = null;
-
-            Assert.That(vm.SelectedThing, Is.SameAs(rebuiltOptionRow));
-            Assert.That(vm.FocusedRow, Is.SameAs(rebuiltOptionRow));
-        }
-
-        [Test]
         public async Task VerifyThatTheSelectionFollowsTheFocusedRow()
         {
             var otherDef = new ElementDefinition(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "other", ShortName = "other", Owner = this.domain };
@@ -1709,64 +1658,15 @@ namespace CDP4EngineeringModel.Tests
             vm.FocusedRow = null;
 
             Assert.That(vm.SelectedThing, Is.SameAs(arrowedToRow));
-        }
 
-        [Test]
-        public async Task VerifyThatRestoringTheSelectionDoesNotMoveTheFocusedRowAwayFromTheUser()
-        {
-            var option = new Option(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "option", ShortName = "o" };
-            this.iteration.Option.Add(option);
+            // while several rows are selected the focused row must be left alone, because assigning the selection
+            // collapses it to one row and drag and drop carries the whole selection
+            vm.SelectedRows.Add(clickedRow);
+            vm.SelectedRows.Add(arrowedToRow);
+            vm.SelectedThing = clickedRow;
+            vm.FocusedRow = arrowedToRow;
 
-            var optionDependentParameter = new Parameter(Guid.NewGuid(), this.assembler.Cache, this.uri)
-            {
-                ParameterType = this.pt,
-                Owner = this.domain,
-                IsOptionDependent = true
-            };
-
-            optionDependentParameter.ValueSet.Add(new ParameterValueSet(Guid.NewGuid(), this.assembler.Cache, this.uri) { ActualOption = option });
-            this.elementDef.Parameter.Add(optionDependentParameter);
-            this.iteration.Element.Add(this.elementDef);
-
-            var otherDef = new ElementDefinition(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "other", ShortName = "other", Owner = this.domain };
-            this.iteration.Element.Add(otherDef);
-
-            var vm = new ElementDefinitionsBrowserViewModel(this.iteration, this.session.Object, null, null, null, null, null, null);
-            await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
-
-            var parameterRow = vm.ElementDefinitionRowViewModels
-                .Single(x => x.Thing == this.elementDef)
-                .ContainedRows.Single(x => x.Thing == optionDependentParameter);
-
-            // the tree is scrolled to another row, while the selection sits on the option row. Setting the focused row
-            // first, because the selection follows it (see VerifyThatTheSelectionFollowsTheFocusedRow)
-            var rowUnderTheCursor = vm.ElementDefinitionRowViewModels.Single(x => x.Thing == otherDef);
-            vm.FocusedRow = rowUnderTheCursor;
-            vm.SelectedThing = parameterRow.ContainedRows.Single();
-
-            this.rev.SetValue(optionDependentParameter, 10);
-            this.messageBus.SendObjectChangeEvent(optionDependentParameter, EventKind.Updated);
-
-            vm.SelectedThing = null;
-
-            Assert.That(vm.SelectedThing, Is.SameAs(parameterRow.ContainedRows.Single()));
-            Assert.That(vm.FocusedRow, Is.SameAs(rowUnderTheCursor));
-        }
-
-        [Test]
-        public async Task VerifyThatDeselectingARowThatIsStillThereIsNotUndone()
-        {
-            this.iteration.Element.Add(this.elementDef);
-
-            var vm = new ElementDefinitionsBrowserViewModel(this.iteration, this.session.Object, null, null, null, null, null, null);
-            await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
-
-            var row = vm.ElementDefinitionRowViewModels.Single(x => x.Thing == this.elementDef);
-
-            vm.SelectedThing = row;
-            vm.SelectedThing = null;
-
-            Assert.That(vm.SelectedThing, Is.Null);
+            Assert.That(vm.SelectedThing, Is.SameAs(clickedRow));
         }
 
         /// <summary>
