@@ -1,6 +1,6 @@
 ﻿// --------------------------------------------------------------------------------------------------------------------
 // <copyright file="ElementDefinitionsBrowserViewModel.cs" company="Starion Group S.A.">
-//    Copyright (c) 2015-2024 Starion Group S.A.
+//    Copyright (c) 2015-2026 Starion Group S.A.
 //
 //    Author: Sam Gerené, Alex Vorobiev, Alexander van Delft, Nathanael Smiechowski, Antoine Théate, Omar Elebiary
 //
@@ -706,7 +706,7 @@ namespace CDP4EngineeringModel.ViewModels
             {
                 this.ContextMenu.Insert(0, new ContextMenuItemViewModel("Create an Element Definition", "", this.CreateElementDefinition, MenuItemKind.Create, ClassKind.ElementDefinition));
                 this.ContextMenu.Insert(1, new ContextMenuItemViewModel("Create a Parameter Group", "", this.CreateParameterGroup, MenuItemKind.Create, ClassKind.ParameterGroup));
-                this.ContextMenu.Insert(2, new ContextMenuItemViewModel("Copy the Element Definition", "", this.CopyElementDefinitionCommand, MenuItemKind.Copy, ClassKind.ElementDefinition));
+                this.ContextMenu.Insert(2, new ContextMenuItemViewModel("Duplicate the Element Definition", "", this.CopyElementDefinitionCommand, MenuItemKind.Copy, ClassKind.ElementDefinition));
                 this.ContextMenu.Insert(3, new ContextMenuItemViewModel("Paste a Parameter or Parameter Group", "CTRL+V", this.PasteParameterGroupCommand, MenuItemKind.None, ClassKind.Parameter));
                 this.ContextMenu.Insert(4, new ContextMenuItemViewModel("Highlight Element Usages", "", this.HighlightElementUsagesCommand, MenuItemKind.Highlight, ClassKind.ElementUsage));
                 this.ContextMenu.Insert(5, new ContextMenuItemViewModel("Change Ownership", "", this.ChangeOwnershipCommand, MenuItemKind.Edit, ClassKind.NotThing));
@@ -1309,7 +1309,7 @@ namespace CDP4EngineeringModel.ViewModels
 
             if (elementDef != null && elementDef.ContainedElement.Any())
             {
-                var yesNoDialogViewModel = new YesNoDialogViewModel("Confirmation", "Would you like to copy the Element Usages?");
+                var yesNoDialogViewModel = new YesNoDialogViewModel("Confirmation", "Would you like to duplicate the Element Usages?");
                 var result = this.DialogNavigationService.NavigateModal(yesNoDialogViewModel);
 
                 copyUsage = result.Result.HasValue && result.Result.Value;
@@ -1323,7 +1323,7 @@ namespace CDP4EngineeringModel.ViewModels
             }
             catch (Exception exception)
             {
-                logger.Error(exception, "An error occured when deleting a copy of an Element Definition");
+                logger.Error(exception, "An error occured when duplicating an Element Definition");
             }
             finally
             {
