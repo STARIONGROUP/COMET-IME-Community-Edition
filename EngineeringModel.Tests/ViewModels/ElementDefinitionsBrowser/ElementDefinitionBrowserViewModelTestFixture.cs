@@ -1634,6 +1634,41 @@ namespace CDP4EngineeringModel.Tests
             Assert.IsNull(ParameterClipboard.CopiedThing);
         }
 
+        [Test]
+        public async Task VerifyThatTheSelectionFollowsTheFocusedRow()
+        {
+            var otherDef = new ElementDefinition(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "other", ShortName = "other", Owner = this.domain };
+            this.iteration.Element.Add(this.elementDef);
+            this.iteration.Element.Add(otherDef);
+
+            var vm = new ElementDefinitionsBrowserViewModel(this.iteration, this.session.Object, null, null, null, null, null, null);
+            await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
+
+            var clickedRow = vm.ElementDefinitionRowViewModels.Single(x => x.Thing == this.elementDef);
+            var arrowedToRow = vm.ElementDefinitionRowViewModels.Single(x => x.Thing == otherDef);
+
+            vm.SelectedThing = clickedRow;
+
+            // arrow-key navigation moves the focused row without selecting it
+            vm.FocusedRow = arrowedToRow;
+
+            Assert.That(vm.SelectedThing, Is.SameAs(arrowedToRow));
+
+            // the grid clears the focused row while it repopulates, which must not clear the selection
+            vm.FocusedRow = null;
+
+            Assert.That(vm.SelectedThing, Is.SameAs(arrowedToRow));
+
+            // while several rows are selected the focused row must be left alone, because assigning the selection
+            // collapses it to one row and drag and drop carries the whole selection
+            vm.SelectedRows.Add(clickedRow);
+            vm.SelectedRows.Add(arrowedToRow);
+            vm.SelectedThing = clickedRow;
+            vm.FocusedRow = arrowedToRow;
+
+            Assert.That(vm.SelectedThing, Is.SameAs(clickedRow));
+        }
+
         /// <summary>
         /// Checks for <see cref="BackgroundWorker"/>s to finish
         /// </summary>

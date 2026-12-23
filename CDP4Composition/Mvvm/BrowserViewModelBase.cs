@@ -102,6 +102,11 @@ namespace CDP4Composition.Mvvm
         private IRowViewModelBase<Thing> selectedThing;
 
         /// <summary>
+        /// Backing field for <see cref="SelectedRows"/>
+        /// </summary>
+        private ReactiveList<IRowViewModelBase<Thing>> selectedRows;
+
+        /// <summary>
         /// Backing field for <see cref="FocusedRow"/>
         /// </summary>
         private IRowViewModelBase<Thing> focusedRow;
@@ -234,6 +239,17 @@ namespace CDP4Composition.Mvvm
                         this.PopulateContextMenu();
                         this.PopulateCreateContextMenu();
                     }));
+
+            // The grid moves the focused row on arrow-key navigation without selecting it, which left the selection
+            // pinned to the row that was last clicked. Everything driven by the selection, the property grid, the
+            // context menu and the edit commands, then acted on that row instead of the one in view.
+            // Nulls are ignored: the grid clears the focused row while it repopulates. A multi-row selection is left
+            // alone as well, because assigning the selection collapses it to one row and drag and drop carries the
+            // whole selection as its payload.
+            this.Disposables.Add(
+                this.WhenAnyValue(vm => vm.FocusedRow)
+                    .Where(focusedRow => focusedRow != null && (this.SelectedRows?.Count ?? 0) <= 1)
+                    .Subscribe(focusedRow => this.SelectedThing = focusedRow));
 
             var activePerson = this.Session.ActivePerson;
             this.Person = activePerson == null ? string.Empty : this.Session.ActivePerson.Name;
@@ -472,9 +488,14 @@ namespace CDP4Composition.Mvvm
         }
 
         /// <summary>
-        /// Gets the selected rows
+        /// Gets or sets the selected rows, which a grid binding its selection to this property keeps in step with the
+        /// rows the user has selected
         /// </summary>
-        public ReactiveList<IRowViewModelBase<Thing>> SelectedRows { get; protected set; }
+        public ReactiveList<IRowViewModelBase<Thing>> SelectedRows
+        {
+            get => this.selectedRows;
+            set => this.RaiseAndSetIfChanged(ref this.selectedRows, value);
+        }
 
         /// <summary>
         /// Gets or sets the focused row that represents a <see cref="Thing"/>
