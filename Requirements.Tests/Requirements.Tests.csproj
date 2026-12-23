@@ -34,9 +34,9 @@
   <ItemGroup>
 	  <PackageReference Include="Castle.Core" Version="5.2.1" />
 	  <PackageReference Include="ClosedXML" Version="0.105.1" />
-	  <PackageReference Include="CDP4Common-CE" Version="30.3.0" />
-	  <PackageReference Include="CDP4Dal-CE" Version="30.3.0" />
-	  <PackageReference Include="CDP4JsonSerializer-CE" Version="30.3.0" />
+	  <PackageReference Include="CDP4Common-CE" Version="30.3.2" />
+	  <PackageReference Include="CDP4Dal-CE" Version="30.3.2" />
+	  <PackageReference Include="CDP4JsonSerializer-CE" Version="30.3.2" />
 	  <PackageReference Include="CommonServiceLocator" Version="2.0.7" />
 	  <PackageReference Include="NLog.Extensions.Logging" Version="6.3.0" />
 	  <PackageReference Include="ReactiveUI" Version="22.3.1" />
@@ -49,7 +49,7 @@
 	</ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="Moq" Version="4.21.0" />
     <PackageReference Include="NUnit" Version="3.13.3" />
     <PackageReference Include="NUnit.Console" Version="3.22.0" />
