@@ -1,6 +1,6 @@
 ﻿// --------------------------------------------------------------------------------------------------------------------
 // <copyright file="CopyElementDefinitionCreatorTestFixture.cs" company="Starion Group S.A.">
-//    Copyright (c) 2015-2024 Starion Group S.A.
+//    Copyright (c) 2015-2026 Starion Group S.A.
 //
 //    Author: Sam Gerené, Alex Vorobiev, Alexander van Delft, Nathanael Smiechowski, Antoine Théate, Omar Elebiary
 //
@@ -27,14 +27,18 @@ namespace CDP4EngineeringModel.Tests.Utilities
 {
     using System;
     using System.Collections.Concurrent;
+    using System.Collections.Generic;
     using System.Linq;
+    using System.Threading.Tasks;
 
     using CDP4Common.CommonData;
     using CDP4Common.EngineeringModelData;
+    using CDP4Common.SiteDirectoryData;
     using CDP4Common.Types;
 
     using CDP4Dal;
     using CDP4Dal.Operations;
+    using CDP4Dal.Permission;
 
     using CDP4DalCommon.Protocol.Operations;
 
@@ -52,6 +56,7 @@ namespace CDP4EngineeringModel.Tests.Utilities
     {
         private Uri uri = new Uri("http://test.com");
         private Mock<ISession> session;
+        private Mock<IPermissionService> permissionService;
         private Assembler asembler;
         private ConcurrentDictionary<CacheKey, Lazy<Thing>> cache;
         private CDPMessageBus messageBus;
@@ -73,6 +78,9 @@ namespace CDP4EngineeringModel.Tests.Utilities
         private ParameterSubscription sub2;
         private ParameterSubscriptionValueSet subValueset2;
 
+        private DomainOfExpertise selectedDomain;
+        private DomainOfExpertise otherDomain;
+
         [SetUp]
         public void SetUp()
         {
@@ -81,8 +89,16 @@ namespace CDP4EngineeringModel.Tests.Utilities
             this.asembler = new Assembler(this.uri, this.messageBus);
             this.cache = this.asembler.Cache;
 
+            this.permissionService = new Mock<IPermissionService>();
+            this.permissionService.Setup(x => x.CanWrite(It.IsAny<Thing>())).Returns(true);
+
             this.session.Setup(x => x.Assembler).Returns(this.asembler);
             this.session.Setup(x => x.CDPMessageBus).Returns(this.messageBus);
+            this.session.Setup(x => x.PermissionService).Returns(this.permissionService.Object);
+            this.session.Setup(x => x.Write(It.IsAny<OperationContainer>())).Returns(Task.CompletedTask);
+
+            this.selectedDomain = new DomainOfExpertise(Guid.NewGuid(), this.cache, this.uri) { ShortName = "SYS" };
+            this.otherDomain = new DomainOfExpertise(Guid.NewGuid(), this.cache, this.uri) { ShortName = "THE" };
 
             this.model = new EngineeringModel(Guid.NewGuid(), this.cache, this.uri);
             this.iteration = new Iteration(Guid.NewGuid(), this.cache, this.uri);
@@ -127,6 +143,20 @@ namespace CDP4EngineeringModel.Tests.Utilities
             this.parameter1.ParameterSubscription.Add(this.sub1);
             this.parameterOverride.ParameterSubscription.Add(this.sub2);
 
+            this.elementDef1.Name = "the element definition";
+            this.elementDef1.ShortName = "theElementDefinition";
+
+            this.elementDef1.Owner = this.selectedDomain;
+            this.elementDef2.Owner = this.selectedDomain;
+            this.parameter1.Owner = this.selectedDomain;
+            this.parameter2.Owner = this.selectedDomain;
+            this.usage.Owner = this.selectedDomain;
+            this.parameterOverride.Owner = this.selectedDomain;
+            this.sub1.Owner = this.otherDomain;
+            this.sub2.Owner = this.otherDomain;
+
+            this.session.Setup(x => x.QuerySelectedDomainOfExpertise(this.iteration)).Returns(this.selectedDomain);
+
             this.cache.TryAdd(new CacheKey(this.model.Iid, null), new Lazy<Thing>(() => this.model));
             this.cache.TryAdd(new CacheKey(this.iteration.Iid, null), new Lazy<Thing>(() => this.iteration));
             this.cache.TryAdd(new CacheKey(this.elementDef1.Iid, this.iteration.Iid), new Lazy<Thing>(() => this.elementDef1));
@@ -158,6 +188,82 @@ namespace CDP4EngineeringModel.Tests.Utilities
             var copy = new CopyElementDefinitionCreator(this.session.Object);
             copy.Copy(this.elementDef1, false);
             this.session.Verify(x => x.Write(It.Is<OperationContainer>(c => c.Operations.Count(op => op.OperationKind == OperationKind.Create) == 5)));
+        }
+
+        [Test]
+        public async Task VerifyThatOwnershipOfNotWritableThingsIsClaimedBySelectedDomain()
+        {
+            this.parameter1.Owner = this.otherDomain;
+            this.usage.Owner = this.otherDomain;
+            this.sub1.Owner = this.selectedDomain;
+
+            this.permissionService.Setup(x => x.CanWrite(this.parameter1)).Returns(false);
+            this.permissionService.Setup(x => x.CanWrite(this.usage)).Returns(false);
+
+            // the value sets of a Parameter the active user may not write are not writable either, and their Owner is derived
+            this.permissionService.Setup(x => x.CanWrite(this.valueSet1)).Returns(false);
+            this.permissionService.Setup(x => x.CanWrite(this.subValueset1)).Returns(false);
+
+            var createdThings = await this.ExecuteDuplicate();
+
+            Assert.That(createdThings.OfType<CDP4Common.DTO.Parameter>().Select(x => x.Owner), Is.EqualTo(new[] { this.selectedDomain.Iid }));
+            Assert.That(createdThings.OfType<CDP4Common.DTO.ElementUsage>().Select(x => x.Owner), Is.EqualTo(new[] { this.selectedDomain.Iid }));
+
+            // the ElementDefinition is writable by the active user, so its owner is preserved
+            Assert.That(createdThings.OfType<CDP4Common.DTO.ElementDefinition>().Select(x => x.Owner), Is.EqualTo(new[] { this.selectedDomain.Iid }));
+
+            // the subscription of the selected domain may not survive on a Parameter that domain now owns
+            Assert.That(createdThings.OfType<CDP4Common.DTO.ParameterSubscription>().Select(x => x.Owner), Is.EqualTo(new[] { this.otherDomain.Iid }));
+            Assert.That(createdThings.OfType<CDP4Common.DTO.ParameterSubscriptionValueSet>().Count(), Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task VerifyThatTheNameAndShortNameOfTheDuplicateAreSuffixed()
+        {
+            var createdThings = await this.ExecuteDuplicate();
+            var duplicate = createdThings.OfType<CDP4Common.DTO.ElementDefinition>().Single();
+
+            Assert.That(duplicate.Name, Is.EqualTo("the element definition - Duplicate 1"));
+            Assert.That(duplicate.ShortName, Is.EqualTo("theElementDefinition_Duplicate1"));
+
+            // the number is raised until the short name is free within the Iteration
+            this.elementDef2.ShortName = "theElementDefinition_Duplicate1";
+
+            var secondDuplicate = (await this.ExecuteDuplicate()).OfType<CDP4Common.DTO.ElementDefinition>().Single();
+
+            Assert.That(secondDuplicate.Name, Is.EqualTo("the element definition - Duplicate 2"));
+            Assert.That(secondDuplicate.ShortName, Is.EqualTo("theElementDefinition_Duplicate2"));
+        }
+
+        [Test]
+        public async Task VerifyThatOwnershipIsPreservedWhenTheUserMayWriteEveryThing()
+        {
+            var createdThings = await this.ExecuteDuplicate();
+
+            Assert.That(createdThings.Count, Is.EqualTo(10));
+            Assert.That(createdThings.OfType<CDP4Common.DTO.ParameterSubscription>().Select(x => x.Owner), Is.EqualTo(new[] { this.otherDomain.Iid, this.otherDomain.Iid }));
+        }
+
+        [Test]
+        public async Task VerifyThatOwnershipIsPreservedWhenNoDomainOfExpertiseIsSelected()
+        {
+            this.parameter1.Owner = this.otherDomain;
+            this.permissionService.Setup(x => x.CanWrite(this.parameter1)).Returns(false);
+            this.session.Setup(x => x.QuerySelectedDomainOfExpertise(this.iteration)).Returns((DomainOfExpertise)null);
+
+            var createdThings = await this.ExecuteDuplicate();
+
+            Assert.That(createdThings.OfType<CDP4Common.DTO.Parameter>().Select(x => x.Owner), Is.EqualTo(new[] { this.otherDomain.Iid }));
+        }
+
+        private async Task<List<CDP4Common.DTO.Thing>> ExecuteDuplicate()
+        {
+            OperationContainer operationContainer = null;
+            this.session.Setup(x => x.Write(It.IsAny<OperationContainer>())).Callback<OperationContainer>(x => operationContainer = x).Returns(Task.CompletedTask);
+
+            await new CopyElementDefinitionCreator(this.session.Object).Copy(this.elementDef1, true);
+
+            return operationContainer.Operations.Where(x => x.OperationKind == OperationKind.Create).Select(x => x.ModifiedThing).ToList();
         }
     }
 }
