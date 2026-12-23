@@ -41,6 +41,9 @@
                         <Setter Property="Background" Value="LightGray"/>
                         <Setter Property="Opacity" Value="0.5"/>
                     </DataTrigger>
+                    <DataTrigger Binding="{Binding Row.IsHighlighted}" Value="True">
+                        <Setter Property="Background" Value="Yellow"/>
+                    </DataTrigger>
                 </Style.Triggers>
             </Style>
 

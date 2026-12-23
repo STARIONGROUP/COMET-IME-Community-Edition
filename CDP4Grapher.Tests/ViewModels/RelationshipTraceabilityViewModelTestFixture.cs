@@ -33,6 +33,7 @@ namespace CDP4Grapher.Tests.ViewModels
     using System.Reactive.Linq;
     using System.Threading.Tasks;
     using System.Windows;
+    using System.Windows.Input;
 
     using CDP4Common.CommonData;
     using CDP4Common.EngineeringModelData;
@@ -40,6 +41,7 @@ namespace CDP4Grapher.Tests.ViewModels
     using CDP4Common.Types;
 
     using CDP4Composition.DragDrop;
+    using CDP4Composition.Events;
     using CDP4Composition.Exceptions;
     using CDP4Composition.Navigation;
     using CDP4Composition.Navigation.Events;
@@ -388,6 +390,35 @@ namespace CDP4Grapher.Tests.ViewModels
 
             Assert.That(viewModel.Nodes.Count, Is.EqualTo(3));
             Assert.That(viewModel.ExcludedThings, Is.Empty);
+
+            viewModel.Dispose();
+        }
+
+        [Test]
+        public async Task VerifyThatTheSelectedNodeIsHighlightedInTheOtherPanels()
+        {
+            this.AddBinaryRelationship(this.spec1, this.spec2, this.traceCategory);
+
+            var viewModel = this.CreateViewModel();
+
+            viewModel.RootThings.Add(this.spec1);
+            viewModel.ComputeGraph();
+
+            Assert.That(((ICommand)viewModel.HighlightSelectedThingCommand).CanExecute(null), Is.False, "nothing is selected yet");
+
+            viewModel.SelectedNode = viewModel.Nodes.Single(x => x.Thing == this.spec2);
+
+            var highlighted = new List<Thing>();
+            var cancelCount = 0;
+
+            using (this.messageBus.Listen<HighlightEvent>(this.spec2).Subscribe(x => highlighted.Add(x.HighlightedThing)))
+            using (this.messageBus.Listen<CancelHighlightEvent>().Subscribe(_ => cancelCount++))
+            {
+                await viewModel.HighlightSelectedThingCommand.Execute();
+            }
+
+            Assert.That(highlighted, Is.Not.Empty.And.All.SameAs(this.spec2));
+            Assert.That(cancelCount, Is.EqualTo(1));
 
             viewModel.Dispose();
         }

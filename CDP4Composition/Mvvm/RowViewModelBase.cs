@@ -513,6 +513,7 @@ namespace CDP4Composition.Mvvm
         protected virtual void HighlightEventHandler()
         {
             this.IsHighlighted = true;
+            this.Reveal();
 
             // add a subscription to handle cancel of highlight
             var cancelHighlightSubscription = this.Session.CDPMessageBus.Listen<CancelHighlightEvent>()
@@ -520,6 +521,25 @@ namespace CDP4Composition.Mvvm
                 .Subscribe(_ => this.CancelHighlightEventHandler());
 
             this.HighlightCancelDisposables.Add(cancelHighlightSubscription);
+        }
+
+        /// <summary>
+        /// Expands this row and every row above it, so that a row the user was sent to is on screen rather than hidden
+        /// inside a collapsed branch.
+        /// </summary>
+        /// <remarks>
+        /// The walk follows <see cref="IHaveContainerViewModel.ContainerViewModel"/>, which is the row the user sees this
+        /// one nested under in every browser where ownership and display agree. A browser whose rows are owned by one row
+        /// but displayed under another overrides this to expand the rows it actually nests them in as well.
+        /// </remarks>
+        public virtual void Reveal()
+        {
+            this.IsExpanded = true;
+
+            for (var container = this.ContainerViewModel as IRowViewModelBase<Thing>; container != null; container = container.ContainerViewModel as IRowViewModelBase<Thing>)
+            {
+                container.IsExpanded = true;
+            }
         }
 
         /// <summary>

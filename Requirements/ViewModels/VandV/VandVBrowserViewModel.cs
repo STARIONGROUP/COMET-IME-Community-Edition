@@ -187,6 +187,7 @@ namespace CDP4Requirements.ViewModels
 
             this.RunAnalysisCheckCommand = ReactiveCommandCreator.Create(this.ExecuteRunAnalysisCheck);
 
+
             this.CreateAnnotationCommands = AnnotationKind.All.ToDictionary(
                 kind => kind,
                 kind => ReactiveCommandCreator.CreateAsyncTask(
@@ -378,6 +379,8 @@ namespace CDP4Requirements.ViewModels
                         MenuItemKind.Create,
                         kind.ClassKind));
             }
+
+            this.AddHighlightMenuItems();
         }
 
         /// <summary>
@@ -1121,12 +1124,6 @@ namespace CDP4Requirements.ViewModels
                     .Where(x => x != null)
                     .ObserveOn(RxApp.MainThreadScheduler)
                     .Subscribe(x => this.OnSimpleParameterValuesUpdated(new[] { x })));
-
-            this.Disposables.Add(
-                this.CDPMessageBus.Listen<HighlightEvent>()
-                    .Select(x => x.HighlightedThing)
-                    .ObserveOn(RxApp.MainThreadScheduler)
-                    .Subscribe(this.RevealHighlightedItem));
         }
 
         /// <summary>
@@ -1295,33 +1292,6 @@ namespace CDP4Requirements.ViewModels
             }
 
             this.PopulateContextMenu();
-        }
-
-        /// <summary>
-        /// Brings the register to the front and opens every row above a highlighted V&amp;V item, so the yellow row is
-        /// actually on screen rather than buried in a collapsed specification behind another document.
-        /// </summary>
-        /// <param name="highlightedThing">The <see cref="Thing"/> that was highlighted.</param>
-        private void RevealHighlightedItem(Thing highlightedThing)
-        {
-            var itemRow = this.requirementRows
-                .SelectMany(row => row.ContainedRows.OfType<VandVItemRowViewModel>())
-                .FirstOrDefault(row => row.Thing == highlightedThing);
-
-            if (itemRow == null)
-            {
-                return;
-            }
-
-            this.IsSelected = true;
-
-            var ancestor = itemRow.ContainerViewModel;
-
-            while (ancestor is IRowViewModelBase<Thing> ancestorRow)
-            {
-                ancestorRow.IsExpanded = true;
-                ancestor = ancestorRow.ContainerViewModel;
-            }
         }
 
         /// <summary>

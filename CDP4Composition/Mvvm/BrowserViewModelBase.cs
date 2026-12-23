@@ -43,6 +43,8 @@ namespace CDP4Composition.Mvvm
 
     using CDP4Composition.Converters;
     using CDP4Composition.DragDrop;
+    using CDP4Composition.Events;
+    using CDP4Composition.Extensions;
     using CDP4Composition.FilterOperators;
     using CDP4Composition.Navigation;
     using CDP4Composition.Navigation.Events;
@@ -395,6 +397,17 @@ namespace CDP4Composition.Mvvm
         /// Gets the <see cref="ICommand"/> that changes the focus of a grid
         /// </summary>
         public ReactiveCommand<Unit, Unit> ChangeFocusCommand { get; private set; }
+
+        /// <summary>
+        /// Gets the command that highlights the selected row's <see cref="Thing"/> in every other open panel that shows
+        /// a row for it, expanding those panels down to it
+        /// </summary>
+        public ReactiveCommand<Unit, Unit> HighlightInOtherPanelsCommand { get; private set; }
+
+        /// <summary>
+        /// Gets the command that clears the row highlighting in every open panel
+        /// </summary>
+        public ReactiveCommand<Unit, Unit> ClearHighlightingCommand { get; private set; }
 
         /// <summary>
         /// Gets the Expand Rows Command
@@ -935,6 +948,45 @@ namespace CDP4Composition.Mvvm
         protected virtual IEnumerable<IRowViewModelBase<Thing>> RootRowViewModels => Enumerable.Empty<IRowViewModelBase<Thing>>();
 
         /// <summary>
+        /// Appends the two cross-panel highlighting entries to the <see cref="ContextMenu"/>. Browsers that take part in
+        /// the jump-between-panels workflow call this from their <see cref="PopulateContextMenu"/> override; clearing
+        /// clears every panel, so one entry anywhere is enough to undo a highlight made somewhere else.
+        /// </summary>
+        protected void AddHighlightMenuItems()
+        {
+            this.ContextMenu.Add(
+                new ContextMenuItemViewModel(
+                    "Highlight in Other Panels",
+                    "",
+                    this.HighlightInOtherPanelsCommand,
+                    MenuItemKind.Highlight,
+                    ClassKind.NotThing));
+
+            this.ContextMenu.Add(
+                new ContextMenuItemViewModel(
+                    "Clear Highlighting",
+                    "",
+                    this.ClearHighlightingCommand,
+                    MenuItemKind.Highlight,
+                    ClassKind.NotThing));
+        }
+
+        /// <summary>
+        /// Highlights the selected row's <see cref="Thing"/> wherever another open panel shows a row for it. Every
+        /// <see cref="RowViewModelBase{T}"/> listens for the highlight on its own <see cref="Thing"/> and expands
+        /// itself into view, so this needs no knowledge of the panels that are open.
+        /// </summary>
+        protected virtual void ExecuteHighlightInOtherPanels()
+        {
+            if (this.SelectedThing == null)
+            {
+                return;
+            }
+
+            this.CDPMessageBus.Highlight(this.SelectedThing.Thing);
+        }
+
+        /// <summary>
         /// Executes the expand rows logic
         /// </summary>
         private void ExecuteExpandRows()
@@ -1008,6 +1060,8 @@ namespace CDP4Composition.Mvvm
             this.ExportCommand = ReactiveCommandCreator.Create(this.ExecuteExportCommand);
             this.HelpCommand = ReactiveCommandCreator.Create(this.ExecuteHelpCommand);
             this.ChangeFocusCommand = ReactiveCommandCreator.Create(this.ExecuteChangeFocusCommand);
+            this.HighlightInOtherPanelsCommand = ReactiveCommandCreator.Create(this.ExecuteHighlightInOtherPanels, this.WhenAnyValue(x => x.SelectedThing).Select(x => x != null && !(x.Thing is NotThing)));
+            this.ClearHighlightingCommand = ReactiveCommandCreator.Create(() => this.CDPMessageBus.SendMessage(new CancelHighlightEvent()));
             this.ExpandRowsCommand = ReactiveCommandCreator.Create(this.ExecuteExpandRows);
             this.CollpaseRowsCommand = ReactiveCommandCreator.Create(this.ExecuteCollapseRows);
             this.ExpandAllRowsCommand = ReactiveCommandCreator.Create(this.ExecuteExpandAllRows);

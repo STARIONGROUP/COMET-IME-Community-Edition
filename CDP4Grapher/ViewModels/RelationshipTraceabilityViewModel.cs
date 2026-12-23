@@ -42,6 +42,7 @@ namespace CDP4Grapher.ViewModels
     using CDP4Composition;
     using CDP4Composition.DragDrop;
     using CDP4Composition.Exceptions;
+    using CDP4Composition.Extensions;
     using CDP4Composition.Mvvm;
     using CDP4Composition.Mvvm.Types;
     using CDP4Composition.Navigation;
@@ -713,6 +714,12 @@ namespace CDP4Grapher.ViewModels
         public ReactiveCommand<Unit, Unit> InspectSelectedThingCommand { get; private set; }
 
         /// <summary>
+        /// Gets the command that highlights the <see cref="SelectedDiagramThing"/> wherever a row stands for it in the
+        /// other open panels, so a node on the diagram can be located in the browser it was authored in (gh1556)
+        /// </summary>
+        public ReactiveCommand<Unit, Unit> HighlightSelectedThingCommand { get; private set; }
+
+        /// <summary>
         /// Gets the command that restores <see cref="SelectedExcludedThing"/> to the diagram
         /// </summary>
         public ReactiveCommand<Unit, Unit> RestoreExcludedThingCommand { get; private set; }
@@ -1079,6 +1086,10 @@ namespace CDP4Grapher.ViewModels
 
             this.InspectSelectedThingCommand = ReactiveCommandCreator.Create(
                 () => this.ExecuteInspectCommand(this.SelectedDiagramThing),
+                hasSelectedDiagramThing);
+
+            this.HighlightSelectedThingCommand = ReactiveCommandCreator.Create(
+                () => this.Session.CDPMessageBus.Highlight(this.SelectedDiagramThing),
                 hasSelectedDiagramThing);
 
             this.RestoreExcludedThingCommand = ReactiveCommandCreator.Create(

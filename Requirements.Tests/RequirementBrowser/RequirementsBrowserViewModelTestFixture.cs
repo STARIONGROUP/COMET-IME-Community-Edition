@@ -41,6 +41,8 @@ namespace CDP4Requirements.Tests.RequirementBrowser
     using CDP4Common.SiteDirectoryData;
     using CDP4Common.Types;
 
+    using CDP4Composition.Events;
+    using CDP4Composition.Extensions;
     using CDP4Composition.Navigation;
     using CDP4Composition.Navigation.Interfaces;
     using CDP4Composition.Services;
@@ -332,6 +334,87 @@ namespace CDP4Requirements.Tests.RequirementBrowser
             vm.PopulateContextMenu();
 
             Assert.That(vm.ContextMenu.Select(x => x.Header), Does.Not.Contain("Create a V&V Item"), "a deprecated requirement is not verified either");
+        }
+
+        [Test]
+        public async Task VerifyThatTheSelectedRowIsHighlightedInTheOtherPanels()
+        {
+            var vnvItemCategory = new Category(Guid.NewGuid(), this.cache, this.uri) { ShortName = "VnVItem", Name = "VnV Item" };
+            vnvItemCategory.PermissibleClass.Add(ClassKind.Requirement);
+
+            var requirement = new Requirement(Guid.NewGuid(), this.cache, this.uri) { ShortName = "REQ-1", Name = "req", Owner = this.domain };
+            var vnvItem = new Requirement(Guid.NewGuid(), this.cache, this.uri) { ShortName = "VNV-1", Name = "vnv", Owner = this.domain };
+            vnvItem.Category.Add(vnvItemCategory);
+
+            this.reqSpec.Requirement.Add(requirement);
+            this.reqSpec.Requirement.Add(vnvItem);
+
+            var vm = new RequirementsBrowserViewModel(this.iteration, this.session.Object, this.dialogNavigation.Object, this.panelNavigation.Object, null, null);
+            await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
+
+            var reqSpecRow = vm.ReqSpecificationRows.Single();
+            var requirementRow = reqSpecRow.ContainedRows.OfType<RequirementRowViewModel>().Single(x => x.Thing == requirement);
+            var vnvItemRow = reqSpecRow.ContainedRows.OfType<RequirementRowViewModel>().Single(x => x.Thing == vnvItem);
+
+            vm.SelectedThing = requirementRow;
+            vm.PopulateContextMenu();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    vm.ContextMenu.Skip(vm.ContextMenu.Count - 2).Select(x => x.Header),
+                    Is.EqualTo(new[] { "Highlight in Other Panels", "Clear Highlighting" }),
+                    "the highlighting entries sit together at the end of the menu");
+
+                Assert.That(((ICommand)vm.HighlightInOtherPanelsCommand).CanExecute(null), Is.True);
+            });
+
+            var highlighted = new List<Thing>();
+
+            using (this.messageBus.Listen<HighlightEvent>(requirement).Subscribe(x => highlighted.Add(x.HighlightedThing)))
+            using (this.messageBus.Listen<HighlightEvent>(vnvItem).Subscribe(x => highlighted.Add(x.HighlightedThing)))
+            {
+                await vm.HighlightInOtherPanelsCommand.Execute();
+
+                Assert.That(highlighted, Is.Not.Empty.And.All.SameAs(requirement), "a requirement highlights itself, not the items covering it");
+
+                highlighted.Clear();
+                vm.SelectedThing = vnvItemRow;
+
+                await vm.HighlightInOtherPanelsCommand.Execute();
+            }
+
+            Assert.That(highlighted, Is.Not.Empty.And.All.SameAs(vnvItem), "a V&V item shown in this browser highlights the item itself");
+        }
+
+        [Test]
+        public async Task VerifyThatAHighlightedRequirementOpensEveryBranchAboveIt()
+        {
+            var requirement = new Requirement(Guid.NewGuid(), this.cache, this.uri) { ShortName = "REQ-1", Name = "req", Owner = this.domain, Group = this.reqGroup };
+            this.reqSpec.Requirement.Add(requirement);
+
+            var vm = new RequirementsBrowserViewModel(this.iteration, this.session.Object, this.dialogNavigation.Object, this.panelNavigation.Object, null, null);
+            await this.DelayedCheck(() => vm.SingleRunBackgroundWorker == null);
+
+            var reqSpecRow = vm.ReqSpecificationRows.Single();
+            var groupRow = reqSpecRow.ContainedRows.OfType<RequirementsGroupRowViewModel>().Single();
+            var requirementRow = groupRow.ContainedRows.OfType<RequirementRowViewModel>().Single(x => x.Thing == requirement);
+
+            reqSpecRow.IsExpanded = false;
+            groupRow.IsExpanded = false;
+
+            this.messageBus.Highlight(requirement);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(requirementRow.IsHighlighted, Is.True);
+                Assert.That(groupRow.IsExpanded, Is.True, "the group holding the requirement is opened");
+                Assert.That(reqSpecRow.IsExpanded, Is.True, "and so is the specification above it");
+            });
+
+            await vm.ClearHighlightingCommand.Execute();
+
+            Assert.That(requirementRow.IsHighlighted, Is.False);
         }
 
         [Test]

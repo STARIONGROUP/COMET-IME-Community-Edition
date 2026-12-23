@@ -817,6 +817,8 @@ namespace CDP4Requirements.ViewModels
                         MenuItemKind.Create,
                         ClassKind.RequirementsSpecification));
 
+                this.AddHighlightMenuItems();
+
                 return;
             }
 
@@ -972,6 +974,8 @@ namespace CDP4Requirements.ViewModels
             }
 
             this.ContextMenu.Add(verifyRequirementsContextMenu);
+
+            this.AddHighlightMenuItems();
         }
 
         /// <summary>

@@ -109,6 +109,14 @@ namespace CDP4Grapher.Views
 
             yield return new BarButtonItem
             {
+                Content = "Highlight in other panels",
+                ToolTip = "Highlights the selected node in the browsers that show it, such as the Requirements, V&V Register or Element Definition browser",
+                Command = viewModel.HighlightSelectedThingCommand,
+                Glyph = SvgHelper.ToImageSource("Find/Find.svg")
+            };
+
+            yield return new BarButtonItem
+            {
                 Content = "Set as root",
                 ToolTip = "Restarts the diagram from the selected node, so the paths that lead to it become visible",
                 Command = viewModel.SetSelectedNodeAsRootCommand
