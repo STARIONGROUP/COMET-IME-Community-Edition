@@ -603,7 +603,8 @@ namespace CDP4Composition.Mvvm
             logger.Trace("DialogViewModelBase.UpdateProperties called.");
             this.UpdateOkCanExecute();
 
-            if (this.dialogKind == ThingDialogKind.Create)
+            // a thing staged for creation by an enclosing dialog has no route on the data-source yet
+            if (this.dialogKind == ThingDialogKind.Create || (this.parentTransaction?.AddedThing.Any(x => x.Iid == this.Thing.Iid) ?? false))
             {
                 this.ThingUri = "N/A";
                 return;

@@ -286,6 +286,12 @@ namespace CDP4EngineeringModel.ViewModels
         }
 
         /// <summary>
+        /// Gets the <see cref="Iteration"/> of the <see cref="Parameter"/>. While its <see cref="ElementDefinition"/> is still
+        /// being created that is not yet contained, so the <see cref="Iteration"/> comes from the chain of containing dialogs.
+        /// </summary>
+        private Iteration Iteration => this.Thing.GetContainerOfType<Iteration>() ?? this.ChainOfContainer.OfType<Iteration>().FirstOrDefault();
+
+        /// <summary>
         /// Gets a value indicating whether the ParameterType is SampledFunctionParameter.
         /// </summary>
         public bool IsSampledFunctionParameter
@@ -388,11 +394,13 @@ namespace CDP4EngineeringModel.ViewModels
         }
 
         /// <summary>
-        /// Updates the value of <see cref="IsValueSetEditable"/> 
+        /// Updates the value of <see cref="IsValueSetEditable"/>. A parameter staged in a dialog has no value sets to edit
+        /// until the data-source creates them on write.
         /// </summary>
         private void UpdateIsValueSetEditable()
         {
-            this.IsValueSetEditable = this.IsOptionDependent == this.Thing.IsOptionDependent
+            this.IsValueSetEditable = this.Thing.ValueSet.Count > 0
+                                      && this.IsOptionDependent == this.Thing.IsOptionDependent
                                       && this.SelectedStateDependence == this.Thing.StateDependence
                                       && this.SelectedOwner == this.Thing.Owner;
         }
@@ -431,7 +439,7 @@ namespace CDP4EngineeringModel.ViewModels
         {
             base.PopulatePossibleRequestedBy();
 
-            var model = this.Thing.TopContainer as EngineeringModel;
+            var model = this.Iteration?.Container as EngineeringModel;
 
             if (model == null)
             {
@@ -447,7 +455,7 @@ namespace CDP4EngineeringModel.ViewModels
         protected override void PopulatePossibleParameterType()
         {
             base.PopulatePossibleParameterType();
-            var model = this.Thing.TopContainer as EngineeringModel;
+            var model = this.Iteration?.Container as EngineeringModel;
 
             if (model == null)
             {
@@ -483,7 +491,7 @@ namespace CDP4EngineeringModel.ViewModels
                 return;
             }
 
-            var model = this.Thing.TopContainer as EngineeringModel;
+            var model = this.Iteration?.Container as EngineeringModel;
 
             if (model == null)
             {
@@ -499,7 +507,7 @@ namespace CDP4EngineeringModel.ViewModels
         protected override void PopulatePossibleStateDependence()
         {
             base.PopulatePossibleStateDependence();
-            var iteration = this.Thing.Container.Container as Iteration;
+            var iteration = this.Iteration;
 
             if (iteration == null)
             {
@@ -533,7 +541,7 @@ namespace CDP4EngineeringModel.ViewModels
         protected override void PopulatePossibleOwner()
         {
             base.PopulatePossibleOwner();
-            var iteration = this.Thing.GetContainerOfType<Iteration>();
+            var iteration = this.Iteration;
 
             if (iteration == null)
             {

@@ -89,7 +89,10 @@
                                          IsEnabled="{Binding IsReadOnly, Converter={StaticResource NotConverter}}">
                             <dxb:BarEditItem.EditSettings>
                                 <dxe:ComboBoxEditSettings DisplayMember="Name"
-                                                          IsTextEditable="False"
+                                                          IsTextEditable="True"
+                                                          ImmediatePopup="True"
+                                                          IncrementalFiltering="True"
+                                                          AutoComplete="True"
                                                           ItemsSource="{Binding PossibleParameterTypesToAdd}"
                                                           NullText="Select a Parameter Type to add..." />
                             </dxb:BarEditItem.EditSettings>

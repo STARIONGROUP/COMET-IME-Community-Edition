@@ -25,6 +25,7 @@
 
 namespace CDP4Composition.Mvvm
 {
+    using System.Collections.Generic;
     using System.ComponentModel;
     using System.Reactive;
 
@@ -58,6 +59,11 @@ namespace CDP4Composition.Mvvm
         /// Gets the container
         /// </summary>
         Thing Container { get; }
+
+        /// <summary>
+        /// Gets the chain of <see cref="Thing"/>s that contains the current one, including those of the enclosing dialogs
+        /// </summary>
+        List<Thing> ChainOfContainer { get; }
 
         /// <summary>
         /// Gets or sets the list of <see cref="ValidationService.ValidationRule"/>s that are violated.

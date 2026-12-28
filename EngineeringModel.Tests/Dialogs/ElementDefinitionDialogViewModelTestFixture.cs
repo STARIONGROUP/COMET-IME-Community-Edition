@@ -49,9 +49,15 @@ namespace CDP4EngineeringModel.Tests.Dialogs
     using CDP4Dal.Permission;
     
     using CDP4EngineeringModel.ViewModels;
-    
+
+    using CommonServiceLocator;
+
     using Moq;
-    
+
+    using NLog;
+    using NLog.Config;
+    using NLog.Targets;
+
     using NUnit.Framework;
     
     using ReactiveUI;
@@ -139,6 +145,22 @@ namespace CDP4EngineeringModel.Tests.Dialogs
             this.session.Setup(x => x.PermissionService).Returns(this.permissionService.Object);
 
             dal.Setup(x => x.MetaDataProvider).Returns(new MetaDataProvider());
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            LogManager.Configuration = null;
+        }
+
+        private static MemoryTarget CaptureLog()
+        {
+            var logTarget = new MemoryTarget { Layout = "${message}" };
+            var configuration = new LoggingConfiguration();
+            configuration.AddRuleForAllLevels(logTarget);
+            LogManager.Configuration = configuration;
+
+            return logTarget;
         }
 
         [Test]
@@ -291,6 +313,143 @@ namespace CDP4EngineeringModel.Tests.Dialogs
         }
 
         [Test]
+        public async Task VerifyThatCreatingAParameterDoesNotLogAMissingValueSet()
+        {
+            this.elementDefinition.Owner = this.domainOfExpertise;
+
+            var logTarget = new MemoryTarget { Layout = "${message}" };
+            var configuration = new LoggingConfiguration();
+            configuration.AddRuleForAllLevels(logTarget);
+            LogManager.Configuration = configuration;
+
+            try
+            {
+                var elementDefinitionDialogViewModel = new ElementDefinitionDialogViewModel(this.elementDefinition, this.thingTransaction, this.session.Object, true, ThingDialogKind.Create, this.thingDialogNavigationService.Object, this.iterationClone);
+
+                await elementDefinitionDialogViewModel.CreateParameterTreeCommand.Execute();
+
+                Assert.That(elementDefinitionDialogViewModel.ParameterRows.Select(x => x.Thing), Does.Contain(this.elementDefinition.Parameter.Single()));
+                Assert.That(logTarget.Logs, Has.None.Contains("No value set found"));
+            }
+            finally
+            {
+                LogManager.Configuration = null;
+            }
+        }
+
+        [Test]
+        public async Task VerifyThatAParameterCanBeAddedToANewElementDefinition()
+        {
+            var newElementDefinition = new ElementDefinition();
+            var transaction = new ThingTransaction(TransactionContextResolver.ResolveContext(this.iterationClone), this.iterationClone);
+
+            var elementDefinitionDialogViewModel = new ElementDefinitionDialogViewModel(newElementDefinition, transaction, this.session.Object, true, ThingDialogKind.Create, this.thingDialogNavigationService.Object, this.iterationClone);
+
+            // the new element definition is not contained by the iteration until OK, so the row must not walk to the top container
+            await elementDefinitionDialogViewModel.CreateParameterTreeCommand.Execute();
+
+            Assert.That(elementDefinitionDialogViewModel.ParameterRows.Select(x => x.Thing), Does.Contain(newElementDefinition.Parameter.Single()));
+        }
+
+        [Test]
+        public async Task VerifyThatAParameterOfANewElementDefinitionCanBeEdited()
+        {
+            ServiceLocator.SetLocatorProvider(() => new Mock<IServiceLocator>().Object);
+            this.session.Setup(x => x.QueryDomainOfExpertise(It.Is<Iteration>(i => i.Iid == this.iterationClone.Iid))).Returns(new[] { this.domainOfExpertise });
+
+            var newElementDefinition = new ElementDefinition();
+            var transaction = new ThingTransaction(TransactionContextResolver.ResolveContext(this.iterationClone), this.iterationClone);
+            var elementDefinitionDialogViewModel = new ElementDefinitionDialogViewModel(newElementDefinition, transaction, this.session.Object, true, ThingDialogKind.Create, this.thingDialogNavigationService.Object, this.iterationClone);
+
+            await elementDefinitionDialogViewModel.CreateParameterTreeCommand.Execute();
+
+            ParameterDialogViewModel parameterDialogViewModel = null;
+
+            this.thingDialogNavigationService
+                .Setup(x => x.Navigate(It.IsAny<Parameter>(), It.IsAny<IThingTransaction>(), this.session.Object, false, ThingDialogKind.Update, It.IsAny<IThingDialogNavigationService>(), It.IsAny<Thing>(), It.IsAny<IEnumerable<Thing>>()))
+                .Callback<Thing, IThingTransaction, ISession, bool, ThingDialogKind, IThingDialogNavigationService, Thing, IEnumerable<Thing>>((thing, thingTransaction, session, isRoot, kind, navigation, container, chain) =>
+                    parameterDialogViewModel = new ParameterDialogViewModel((Parameter)thing, thingTransaction, session, isRoot, kind, navigation, container, chain))
+                .Returns(false);
+
+            elementDefinitionDialogViewModel.SelectedParameterTreeRow = elementDefinitionDialogViewModel.ParameterRows.Single();
+            await elementDefinitionDialogViewModel.EditParameterTreeCommand.Execute();
+
+            Assert.That(parameterDialogViewModel, Is.Not.Null);
+            Assert.That(parameterDialogViewModel.PossibleParameterType, Does.Contain(this.parameterType));
+            Assert.That(parameterDialogViewModel.PossibleOwner, Does.Contain(this.domainOfExpertise));
+
+            // the value sets only exist once the data-source has created the parameter
+            Assert.That(parameterDialogViewModel.IsValueSetEditable, Is.False);
+        }
+
+        [Test]
+        public async Task VerifyThatAnOptionDependentParameterOfANewElementDefinitionCanBeEdited()
+        {
+            ServiceLocator.SetLocatorProvider(() => new Mock<IServiceLocator>().Object);
+            this.iterationClone.Option.Add(new Option(Guid.NewGuid(), this.cache, this.uri) { Name = "option", ShortName = "opt" });
+            var logTarget = CaptureLog();
+
+            var newElementDefinition = new ElementDefinition();
+            var transaction = new ThingTransaction(TransactionContextResolver.ResolveContext(this.iterationClone), this.iterationClone);
+            var elementDefinitionDialogViewModel = new ElementDefinitionDialogViewModel(newElementDefinition, transaction, this.session.Object, true, ThingDialogKind.Create, this.thingDialogNavigationService.Object, this.iterationClone);
+
+            await elementDefinitionDialogViewModel.CreateParameterTreeCommand.Execute();
+            newElementDefinition.Parameter.Single().IsOptionDependent = true;
+
+            ParameterDialogViewModel parameterDialogViewModel = null;
+
+            this.thingDialogNavigationService
+                .Setup(x => x.Navigate(It.IsAny<Parameter>(), It.IsAny<IThingTransaction>(), this.session.Object, false, ThingDialogKind.Update, It.IsAny<IThingDialogNavigationService>(), It.IsAny<Thing>(), It.IsAny<IEnumerable<Thing>>()))
+                .Callback<Thing, IThingTransaction, ISession, bool, ThingDialogKind, IThingDialogNavigationService, Thing, IEnumerable<Thing>>((thing, thingTransaction, session, isRoot, kind, navigation, container, chain) =>
+                    parameterDialogViewModel = new ParameterDialogViewModel((Parameter)thing, thingTransaction, session, isRoot, kind, navigation, container, chain))
+                .Returns(false);
+
+            elementDefinitionDialogViewModel.SelectedParameterTreeRow = elementDefinitionDialogViewModel.ParameterRows.Single();
+            await elementDefinitionDialogViewModel.EditParameterTreeCommand.Execute();
+
+            Assert.That(parameterDialogViewModel.ValueSet.Single().ContainedRows.OfType<CDP4EngineeringModel.ViewModels.Dialogs.ParameterOptionRowViewModel>().Count(), Is.EqualTo(1));
+            Assert.That(logTarget.Logs, Has.None.Contains("No Value set was found"));
+        }
+
+        [Test]
+        public async Task VerifyThatAnEditedParameterOfANewElementDefinitionStaysInTheTree()
+        {
+            ServiceLocator.SetLocatorProvider(() => new Mock<IServiceLocator>().Object);
+            var logTarget = CaptureLog();
+            this.session.Setup(x => x.QueryDomainOfExpertise(It.Is<Iteration>(i => i.Iid == this.iterationClone.Iid))).Returns(new[] { this.domainOfExpertise });
+            this.iterationClone.Option.Add(new Option(Guid.NewGuid(), this.cache, this.uri) { Name = "option", ShortName = "opt" });
+
+            var newElementDefinition = new ElementDefinition();
+            var transaction = new ThingTransaction(TransactionContextResolver.ResolveContext(this.iterationClone), this.iterationClone);
+            var elementDefinitionDialogViewModel = new ElementDefinitionDialogViewModel(newElementDefinition, transaction, this.session.Object, true, ThingDialogKind.Create, this.thingDialogNavigationService.Object, this.iterationClone);
+
+            await elementDefinitionDialogViewModel.CreateParameterTreeCommand.Execute();
+
+            var parameterIid = newElementDefinition.Parameter.Single().Iid;
+            ParameterDialogViewModel parameterDialogViewModel = null;
+
+            this.thingDialogNavigationService
+                .Setup(x => x.Navigate(It.IsAny<Parameter>(), It.IsAny<IThingTransaction>(), this.session.Object, false, ThingDialogKind.Update, It.IsAny<IThingDialogNavigationService>(), It.IsAny<Thing>(), It.IsAny<IEnumerable<Thing>>()))
+                .Callback<Thing, IThingTransaction, ISession, bool, ThingDialogKind, IThingDialogNavigationService, Thing, IEnumerable<Thing>>((thing, thingTransaction, session, isRoot, kind, navigation, container, chain) =>
+                {
+                    parameterDialogViewModel = new ParameterDialogViewModel((Parameter)thing, thingTransaction, session, isRoot, kind, navigation, container, chain);
+                    parameterDialogViewModel.IsOptionDependent = true;
+                    parameterDialogViewModel.OkCommand.Execute().Wait();
+                })
+                .Returns(true);
+
+            elementDefinitionDialogViewModel.SelectedParameterTreeRow = elementDefinitionDialogViewModel.ParameterRows.Single();
+            await elementDefinitionDialogViewModel.EditParameterTreeCommand.Execute();
+
+            Assert.That(parameterDialogViewModel.DialogResult, Is.True);
+            Assert.That(newElementDefinition.Parameter.Select(x => x.Iid), Is.EquivalentTo(new[] { parameterIid }));
+            Assert.That(elementDefinitionDialogViewModel.ParameterRows.Select(x => x.Thing.Iid), Is.EquivalentTo(new[] { parameterIid }));
+            Assert.That(elementDefinitionDialogViewModel.ParameterRows.Single().ContainedRows.OfType<ParameterOptionRowViewModel>().Count(), Is.EqualTo(1));
+            Assert.That(parameterDialogViewModel.ThingUri, Is.EqualTo("N/A"));
+            Assert.That(logTarget.Logs, Has.None.Contains("No Value set was found"));
+        }
+
+        [Test]
         public void VerifyThatUsedParameterTypesAreExcludedFromTheAddList()
         {
             this.elementDefinition.Owner = this.domainOfExpertise;
@@ -310,6 +469,21 @@ namespace CDP4EngineeringModel.Tests.Dialogs
             var dialogWithUsedType = new ElementDefinitionDialogViewModel(this.elementDefinition, this.thingTransaction, this.session.Object, true, ThingDialogKind.Update, this.thingDialogNavigationService.Object, this.iterationClone);
 
             Assert.That(dialogWithUsedType.PossibleParameterTypesToAdd, Does.Not.Contain(this.parameterType));
+        }
+
+        [Test]
+        public void VerifyThatTheAddListIsSortedByDisplayedName()
+        {
+            this.elementDefinition.Owner = this.domainOfExpertise;
+
+            var srdl = (SiteReferenceDataLibrary)this.parameterType.Container;
+            srdl.ParameterType.Add(new SimpleQuantityKind(Guid.NewGuid(), this.cache, this.uri) { Name = "volume", ShortName = "a" });
+            srdl.ParameterType.Add(new SimpleQuantityKind(Guid.NewGuid(), this.cache, this.uri) { Name = "area", ShortName = "z" });
+
+            var elementDefinitionDialogViewModel = new ElementDefinitionDialogViewModel(this.elementDefinition, this.thingTransaction, this.session.Object, true, ThingDialogKind.Update, this.thingDialogNavigationService.Object, this.iterationClone);
+
+            Assert.That(elementDefinitionDialogViewModel.PossibleParameterTypesToAdd.Select(x => x.Name), Is.EqualTo(new[] { "area", "mass", "volume" }));
+            Assert.That(elementDefinitionDialogViewModel.SelectedParameterTypeToAdd.Name, Is.EqualTo("area"));
         }
 
         [Test]

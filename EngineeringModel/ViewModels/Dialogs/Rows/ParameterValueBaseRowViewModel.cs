@@ -461,7 +461,7 @@ namespace CDP4EngineeringModel.ViewModels.Dialogs
 
             if (valueSet == null)
             {
-                logger.Error("No Value set was found for the option: {0}, state: {1}", this.ActualOption == null ? "null" : this.ActualOption.Name, this.ActualState == null ? "null" : this.ActualState.Name);
+                this.LogMissingValueSet();
                 return;
             }
 
@@ -495,7 +495,7 @@ namespace CDP4EngineeringModel.ViewModels.Dialogs
 
             if (valueSet == null)
             {
-                logger.Error("No Value set was found for the option: {0}, state: {1}", this.ActualOption == null ? "null" : this.ActualOption.Name, this.ActualState == null ? "null" : this.ActualState.Name);
+                this.LogMissingValueSet();
                 return;
             }
 
@@ -602,6 +602,20 @@ namespace CDP4EngineeringModel.ViewModels.Dialogs
             }
 
             return valueSet;
+        }
+
+        /// <summary>
+        /// Logs that no value set was found for the option and state of this row, unless the parameter is staged in a
+        /// dialog and so has no value sets until the data-source creates them on write.
+        /// </summary>
+        private void LogMissingValueSet()
+        {
+            if (!this.Thing.IsCached())
+            {
+                return;
+            }
+
+            logger.Error("No Value set was found for the option: {0}, state: {1}", this.ActualOption == null ? "null" : this.ActualOption.Name, this.ActualState == null ? "null" : this.ActualState.Name);
         }
     }
 }

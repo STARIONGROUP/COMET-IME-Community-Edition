@@ -330,7 +330,7 @@ namespace CDP4EngineeringModel.ViewModels
 
             this.PossibleParameterTypesToAdd.AddRange(parameterTypes
                 .Where(p => !usedParameterTypeIids.Contains(p.Iid))
-                .OrderBy(p => p.ShortName));
+                .OrderBy(p => p.Name));
 
             this.SelectedParameterTypeToAdd = this.PossibleParameterTypesToAdd.FirstOrDefault();
         }
