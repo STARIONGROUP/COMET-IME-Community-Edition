@@ -191,6 +191,27 @@ namespace CDP4Composition.Tests.Mvvm
         }
 
         [Test]
+        public void VerifyOpenSelectedThingDialog()
+        {
+            var browser = new BrowserTestClass(this.siteDir, this.session.Object, this.thingDialogNavigationService.Object, this.navigation.Object, null, null);
+
+            browser.OpenSelectedThingDialog();
+            this.thingDialogNavigationService.Verify(x => x.Navigate(It.IsAny<Thing>(), It.IsAny<IThingTransaction>(), It.IsAny<ISession>(), It.IsAny<bool>(), It.IsAny<ThingDialogKind>(), It.IsAny<IThingDialogNavigationService>(), It.IsAny<Thing>(), null), Times.Never);
+
+            browser.SelectedThing = new RowTestClass(this.person, this.session.Object, this.thingDialogNavigationService.Object);
+
+            browser.OpenSelectedThingDialog();
+            this.thingDialogNavigationService.Verify(x => x.Navigate(this.person, It.IsAny<IThingTransaction>(), this.session.Object, true, ThingDialogKind.Inspect, this.thingDialogNavigationService.Object, It.IsAny<Thing>(), null), Times.Once);
+            this.thingDialogNavigationService.Verify(x => x.Navigate(It.IsAny<Thing>(), It.IsAny<IThingTransaction>(), this.session.Object, true, ThingDialogKind.Update, this.thingDialogNavigationService.Object, It.IsAny<Thing>(), null), Times.Never);
+
+            this.permmissionService.Setup(x => x.CanWrite(It.IsAny<Thing>())).Returns(true);
+
+            browser.OpenSelectedThingDialog();
+            this.thingDialogNavigationService.Verify(x => x.Navigate(It.Is<Thing>(thing => thing.Iid == this.person.Iid), It.IsAny<IThingTransaction>(), this.session.Object, true, ThingDialogKind.Update, this.thingDialogNavigationService.Object, It.IsAny<Thing>(), null), Times.Once);
+            this.thingDialogNavigationService.Verify(x => x.Navigate(It.IsAny<Thing>(), It.IsAny<IThingTransaction>(), this.session.Object, true, ThingDialogKind.Inspect, this.thingDialogNavigationService.Object, It.IsAny<Thing>(), null), Times.Once);
+        }
+
+        [Test]
         public void AssertThatRefreshCommandWorks()
         {
             var browser = new BrowserTestClass(this.siteDir, this.session.Object, this.thingDialogNavigationService.Object, this.navigation.Object, null, null);
