@@ -39,6 +39,11 @@ namespace CDP4Composition.FilterOperators
         /// A text column whose filter values are collected from every row rather than from the rows the grid happens
         /// to have realized.
         /// </summary>
-        DistinctValues
+        DistinctValues,
+
+        /// <summary>
+        /// A column listing the annotations raised against a row, filtered by kind and by open or closed state.
+        /// </summary>
+        Annotation
     }
 }
