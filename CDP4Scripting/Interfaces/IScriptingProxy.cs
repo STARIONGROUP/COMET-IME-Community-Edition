@@ -42,9 +42,9 @@ namespace CDP4Scripting.Interfaces
     public interface IScriptingProxy
     {
         /// <summary>
-        /// The view-model which calls the method of this interface. 
+        /// The view-model which calls the method of this interface, or <c>null</c> when the proxy is not bound to a panel.
         /// </summary>
-        IScriptPanelViewModel ScriptingPanelViewModel { get; set; }
+        IScriptPanelViewModel ScriptingPanelViewModel { get; }
 
         /// <summary>
         /// The <see cref="CDP4Common.Helpers.NestedElementTreeGenerator"/> object that the user can use. 
@@ -55,6 +55,13 @@ namespace CDP4Scripting.Interfaces
         /// Gets or sets the list of the command completion data that are used to suggest properties and methods to the user.
         /// </summary>
         IList<ICompletionData> CommandCompletionData { get; }
+
+        /// <summary>
+        /// Creates a proxy that performs the commands for one panel, so concurrent panels cannot write to each other's output.
+        /// </summary>
+        /// <param name="scriptPanelViewModel">The panel the new proxy is bound to.</param>
+        /// <returns>A new <see cref="IScriptingProxy"/> bound to <paramref name="scriptPanelViewModel"/>.</returns>
+        IScriptingProxy ForPanel(IScriptPanelViewModel scriptPanelViewModel);
 
         /// <summary>
         /// A command to clear the output.

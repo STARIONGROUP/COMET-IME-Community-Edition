@@ -196,7 +196,7 @@ namespace CDP4Scripting.Helpers
             if (line != string.Empty)
             {
                 this.PreviousCommands.Add(line);
-                this.panelViewModel.Execute(line);
+                await this.panelViewModel.ExecuteAsync(line);
             }
             
             this.indexInPreviousCommand = this.PreviousCommands.Count - 1;

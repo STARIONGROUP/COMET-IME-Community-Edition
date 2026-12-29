@@ -124,8 +124,7 @@ namespace CDP4Scripting.Tests.Helpers
             this.scriptViewModel.SetupGet(x => x.OutputTerminal).Returns(() => this.outputTerminal);
             this.scriptViewModel.SetupProperty(x => x.SelectedSession, this.session.Object);
 
-            this.scriptingProxy = new ScriptingProxy(this.thingDialogNavigationService.Object, this.panelNavigationService.Object, this.dialogNavigationService.Object);
-            this.scriptingProxy.ScriptingPanelViewModel = this.scriptViewModel.Object;
+            this.scriptingProxy = (ScriptingProxy)this.CreateUnboundProxy().ForPanel(this.scriptViewModel.Object);
 
             // Creation of the elements that can be searched using a script
             this.engineeringModelSetup = new EngineeringModelSetup(Guid.NewGuid(), this.assembler.Cache, null)
@@ -188,8 +187,23 @@ namespace CDP4Scripting.Tests.Helpers
             var outputContent = new TextRange(this.scriptViewModel.Object.OutputTerminal.Document.ContentStart, this.scriptViewModel.Object.OutputTerminal.Document.ContentEnd);
             Assert.AreEqual(true, outputContent.IsEmpty);
 
-            this.scriptingProxy.ScriptingPanelViewModel = null;
-            Assert.DoesNotThrow(() => this.scriptingProxy.Clear());
+            Assert.DoesNotThrow(() => this.CreateUnboundProxy().Clear());
+        }
+
+        [Test]
+        public void VerifyForPanel()
+        {
+            var unboundProxy = this.CreateUnboundProxy();
+            var otherPanel = new Mock<IScriptPanelViewModel>();
+
+            var proxyForPanel = unboundProxy.ForPanel(this.scriptViewModel.Object);
+            var proxyForOtherPanel = unboundProxy.ForPanel(otherPanel.Object);
+
+            Assert.That(unboundProxy.ScriptingPanelViewModel, Is.Null);
+            Assert.That(proxyForPanel.ScriptingPanelViewModel, Is.SameAs(this.scriptViewModel.Object));
+            Assert.That(proxyForOtherPanel.ScriptingPanelViewModel, Is.SameAs(otherPanel.Object));
+            Assert.That(proxyForPanel, Is.Not.SameAs(unboundProxy));
+            Assert.That(proxyForPanel.CommandCompletionData, Is.Not.Empty);
         }
 
         [Test]
@@ -205,9 +219,9 @@ namespace CDP4Scripting.Tests.Helpers
             Assert.IsTrue(content.Text.Contains("Opens a dialog using its name."));
             Assert.IsFalse(content.Text.Contains("OpenPanelModelBrowser"));
             Assert.IsFalse(content.Text.Contains("SessionChangeEventHandler"));
+            Assert.IsFalse(content.Text.Contains("ForPanel"));
 
-            this.scriptingProxy.ScriptingPanelViewModel = null;
-            Assert.DoesNotThrow(() => this.scriptingProxy.Help());
+            Assert.DoesNotThrow(() => this.CreateUnboundProxy().Help());
         }
 
         [Test]
@@ -298,6 +312,11 @@ namespace CDP4Scripting.Tests.Helpers
             commandCompletionData = this.scriptingProxy.CommandCompletionData.Single(x => (string)x.Content == "NestedElementTreeGenerator");
             Assert.AreEqual("NestedElementTreeGenerator", commandCompletionData.Content);
             Assert.AreEqual("Allows the usage of the methods of this class.", commandCompletionData.Description);
+        }
+
+        private ScriptingProxy CreateUnboundProxy()
+        {
+            return new ScriptingProxy(this.thingDialogNavigationService.Object, this.panelNavigationService.Object, this.dialogNavigationService.Object);
         }
     }
 }

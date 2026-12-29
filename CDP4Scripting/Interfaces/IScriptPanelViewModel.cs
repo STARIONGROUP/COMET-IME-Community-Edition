@@ -25,6 +25,8 @@
 
 namespace CDP4Scripting.Interfaces
 {
+    using System.Threading.Tasks;
+
     using CDP4Composition;
 
     using CDP4Dal;
@@ -118,7 +120,8 @@ namespace CDP4Scripting.Interfaces
         /// Executes the supplied script
         /// </summary>
         /// <param name="script">The string of the script that is to be executed.</param>
-        void Execute(string script);
+        /// <returns>A <see cref="Task"/> that completes when the run has ended.</returns>
+        Task ExecuteAsync(string script);
 
         /// <summary>
         /// Loads a style sheet to enable the syntax highlighting in the script.

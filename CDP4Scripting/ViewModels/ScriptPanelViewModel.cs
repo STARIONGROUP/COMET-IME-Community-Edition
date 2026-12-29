@@ -37,6 +37,7 @@ namespace CDP4Scripting.ViewModels
     using System.Windows.Controls;
     using System.Windows.Documents;
     using System.Windows.Input;
+    using System.Windows.Threading;
     using System.Xml;
 
     using CDP4Composition;
@@ -190,20 +191,9 @@ namespace CDP4Scripting.ViewModels
         private readonly ICDPMessageBus messageBus;
 
         /// <summary>
-        /// Gets or sets the script engine.
+        /// Gets the <see cref="IScriptEngine"/> that runs the scripts of this panel, or <c>null</c> when the language cannot be executed.
         /// </summary>
-        /// <remarks>
-        /// Currently the Script engine is only used to execute Python scripts.
-        /// </remarks>
-        protected Microsoft.Scripting.Hosting.ScriptEngine Engine { get; set; }
-
-        /// <summary>
-        /// Gets or sets the ScriptRuntime engine.
-        /// </summary>
-        /// <remarks>
-        /// Currently the ScriptRuntime is only used to execute Python scripts.
-        /// </remarks>
-        protected Microsoft.Scripting.Hosting.ScriptRuntime Runtime { get; set; }
+        protected IScriptEngine Engine { get; private set; }
 
         /// <summary>
         /// The constructor of the <see cref="ScriptPanelViewModel"/> class.
@@ -217,7 +207,7 @@ namespace CDP4Scripting.ViewModels
         protected ScriptPanelViewModel(string panelTitle, IScriptingProxy scriptingProxy, ICDPMessageBus messageBus, string fileExtension, ReactiveList<ISession> openSessions, bool areTerminalsExistByDefault)
         {
             this.Caption = panelTitle;
-            this.ScriptingProxy = scriptingProxy;
+            this.ScriptingProxy = scriptingProxy.ForPanel(this);
             this.OpenSessions = openSessions;
             this.FileExtension = fileExtension;
             this.messageBus = messageBus;
@@ -418,6 +408,10 @@ namespace CDP4Scripting.ViewModels
         /// </summary>
         public void Dispose()
         {
+            if (this.Engine != null)
+            {
+                this.Engine.OutputReceived -= this.EngineOnOutputReceived;
+            }
         }
 
         /// <summary>
@@ -592,18 +586,60 @@ namespace CDP4Scripting.ViewModels
         /// <summary>
         /// Clears the variables of the scope of the script.
         /// </summary>
-        public virtual void ClearScopeVariables()
+        public void ClearScopeVariables()
         {
+            if (this.Engine == null)
+            {
+                return;
+            }
+
+            this.Engine.Reset();
+            this.ScriptVariables = this.Engine.GetVariables();
         }
 
         /// <summary>
-        /// Executes the supplied script
+        /// Executes the supplied script with the <see cref="Engine"/>, and refreshes the <see cref="ScriptVariables"/> afterwards.
         /// </summary>
-        /// <param name="script">
-        /// The string of the script that is to be executed
-        /// </param>
-        public virtual void Execute(string script)
+        /// <param name="script">The string of the script that is to be executed.</param>
+        /// <returns>A <see cref="Task"/> that completes when the run has ended; does nothing without an <see cref="Engine"/>.</returns>
+        /// <exception cref="OperationCanceledException">The script was stopped through <see cref="StopScriptCommand"/>.</exception>
+        public async Task ExecuteAsync(string script)
         {
+            if (this.Engine == null)
+            {
+                return;
+            }
+
+            try
+            {
+                await this.Engine.ExecuteAsync(script, this.CancellationToken);
+            }
+            finally
+            {
+                this.ScriptVariables = this.Engine.GetVariables();
+            }
+        }
+
+        /// <summary>
+        /// Sets the <see cref="Engine"/> and writes its output to the <see cref="OutputTerminal"/>.
+        /// </summary>
+        /// <param name="scriptEngine">The <see cref="IScriptEngine"/> that runs the scripts of this panel.</param>
+        protected void AttachEngine(IScriptEngine scriptEngine)
+        {
+            this.Engine = scriptEngine;
+            this.Engine.OutputReceived += this.EngineOnOutputReceived;
+        }
+
+        /// <summary>
+        /// Writes the output of the <see cref="Engine"/> to the <see cref="OutputTerminal"/> on the UI thread.
+        /// </summary>
+        /// <param name="sender">The sender.</param>
+        /// <param name="text">The text to write.</param>
+        private void EngineOnOutputReceived(object sender, string text)
+        {
+            Application.Current.Dispatcher.Invoke(
+                DispatcherPriority.Input,
+                new Action(() => this.OutputTerminal.AppendText(text)));
         }
 
         /// <summary>
@@ -708,7 +744,7 @@ namespace CDP4Scripting.ViewModels
                 {
                     this.CancellationToken.ThrowIfCancellationRequested();
                     this.scriptThread = Thread.CurrentThread;
-                    this.Execute(script);
+                    return this.ExecuteAsync(script);
                 }, this.CancellationToken);
             }
             catch (OperationCanceledException)
