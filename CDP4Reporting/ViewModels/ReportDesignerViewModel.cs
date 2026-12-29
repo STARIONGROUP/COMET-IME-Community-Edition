@@ -853,6 +853,9 @@ namespace CDP4Reporting.ViewModels
                 return;
             }
 
+            // collect again, so values edited in the preview are submitted
+            this.submittableParameterValues = this.submittableParameterValuesCollector.Collect(this.CurrentReport);
+
             var processedValueSets = this.GetProcessedValueSets(out var errorTexts);
 
             if (errorTexts.Any())

@@ -620,6 +620,65 @@ namespace CDP4Reporting.Tests.ViewModels
             }
         }
 
+        [Test]
+        public async Task VerifyThatSubmitParameterValuesCommandSubmitsValuesEditedInThePreview()
+        {
+            this.iteration.DefaultOption = option_A;
+
+            this.session.Setup(x => x.QuerySelectedDomainOfExpertise(It.IsAny<Iteration>())).Returns(domainOfExpertise);
+
+            this.permissionService.Setup(x => x.CanWrite(It.IsAny<Thing>())).Returns(true);
+
+            this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<SubmitConfirmationViewModel>()))
+                .Returns(new SubmitConfirmationDialogResult(false, "", new List<Thing>()));
+
+            // the text of the label in the preview, which is the current value of the parameter until it is edited
+            var labelText = "3";
+
+            this.submittableParameterValuesCollector.Setup(x => x.Collect(It.IsAny<XtraReport>()))
+                .Returns(() => new List<SubmittableParameterValue>
+                {
+                    new SubmittableParameterValue(@"Sat\m\\OPT_A", false)
+                    {
+                        ControlName = "Label",
+                        Text = labelText
+                    }
+                });
+
+            var reportStream = new MemoryStream(Encoding.UTF8.GetBytes(REPORT_CODE));
+            var dataSourceStream = new MemoryStream(Encoding.UTF8.GetBytes(DATASOURCE_CODE));
+
+            using (var zipFile = ZipFile.Open(this.zipPathSave, ZipArchiveMode.Create))
+            {
+                using (var reportEntry = zipFile.CreateEntry("Report.repx").Open())
+                {
+                    reportStream.Position = 0;
+                    await reportStream.CopyToAsync(reportEntry);
+                }
+
+                using (var reportEntry = zipFile.CreateEntry("Datasource.cs").Open())
+                {
+                    dataSourceStream.Position = 0;
+                    await dataSourceStream.CopyToAsync(reportEntry);
+                }
+            }
+
+            this.openSaveFileDialogService.Setup(x =>
+                x.GetOpenFileDialog(true, true, false, It.IsAny<string>(), It.IsAny<string>(),
+                    It.IsAny<string>(), 1)).Returns(new string[] { this.zipPathSave });
+
+            Assert.DoesNotThrowAsync(async () => await this.reportDesignerViewModel.OpenReportCommand.Execute());
+
+            await this.reportDesignerViewModel.CurrentReport.CreateDocumentAsync();
+
+            // the user edits the label in the preview
+            labelText = "1";
+
+            Assert.DoesNotThrowAsync(async () => await this.reportDesignerViewModel.SubmitParameterValuesCommand.Execute());
+
+            this.dialogNavigationService.Verify(x => x.NavigateModal(It.IsAny<SubmitConfirmationViewModel>()), Times.Once);
+        }
+
         private static IEnumerable<(DomainOfExpertise domain, Option option, string path, bool found, string newValue, bool isValid, bool shouldChange)> SubmitParameterValueTestCases()
         {
             yield return (domainOfExpertise, option_A, @"Sat\m\\OPT_A", true, "1", true, true);
