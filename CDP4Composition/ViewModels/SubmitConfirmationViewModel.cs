@@ -29,6 +29,7 @@ namespace CDP4Composition.ViewModels
     using System.Collections.Generic;
     using System.Linq;
     using System.Reactive;
+    using System.Reactive.Linq;
     using System.Windows.Input;
 
     using CDP4Common.CommonData;
@@ -38,8 +39,6 @@ namespace CDP4Composition.ViewModels
     using CDP4Composition.Mvvm;
     using CDP4Composition.Navigation;
     using CDP4Composition.Utilities;
-
-    using DynamicData;
 
     using ReactiveUI;
 
@@ -89,7 +88,11 @@ namespace CDP4Composition.ViewModels
         {
             this.DialogTitle = "Submit Changes...";
 
-            this.ParameterOrOverrideSubmitParameterRowViewModels.ItemChanged.WhenAnyPropertyChanged().Subscribe(this.SynchronizeSwitchToComputed);
+            foreach (var row in this.ParameterOrOverrideSubmitParameterRowViewModels)
+            {
+                row.WhenAnyValue(x => x.SwitchToComputed).Skip(1).Subscribe(_ => this.SynchronizeSwitchToComputed(row));
+            }
+
             this.SelectedParameters = new ReactiveList<SubmitParameterRowViewModel>();
             this.SelectedSubscriptions = new ReactiveList<SubmitParameterRowViewModel>();
 
