@@ -32,6 +32,7 @@ namespace CDP4Composition.Mvvm
     using System.Reactive.Linq;
     using System.Threading.Tasks;
     using System.Windows;
+    using System.Windows.Input;
     using System.Windows.Threading;
 
     using CDP4Common;
@@ -802,6 +803,31 @@ namespace CDP4Composition.Mvvm
             var transaction = new ThingTransaction(context);
 
             this.thingDialogNavigationService.Navigate(thing, transaction, this.Session, true, ThingDialogKind.Inspect, this.thingDialogNavigationService, containerClone);
+        }
+
+        /// <summary>
+        /// Opens the edit dialog of the <see cref="SelectedThing"/>, or its inspect dialog when editing is not allowed
+        /// </summary>
+        public void OpenSelectedThingDialog()
+        {
+            if (this.SelectedThing is null or FolderRowViewModel or RuleViolationRowViewModel)
+            {
+                return;
+            }
+
+            this.ComputePermission();
+
+            ICommand update = this.UpdateCommand;
+            ICommand inspect = this.InspectCommand;
+
+            if (this.SelectedThing.CanEditThing && update?.CanExecute(null) == true)
+            {
+                update.Execute(null);
+            }
+            else if (inspect?.CanExecute(null) == true)
+            {
+                inspect.Execute(null);
+            }
         }
 
         /// <summary>

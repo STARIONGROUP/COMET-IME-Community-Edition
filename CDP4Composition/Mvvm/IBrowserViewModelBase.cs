@@ -33,6 +33,11 @@ namespace CDP4Composition.Mvvm
         void ComputePermission();
 
         /// <summary>
+        /// Opens the edit dialog of the selected row, or its inspect dialog when editing is not allowed
+        /// </summary>
+        void OpenSelectedThingDialog();
+
+        /// <summary>
         /// Gets the context menu view-model
         /// </summary>
         ReactiveList<ContextMenuItemViewModel> ContextMenu { get; }
