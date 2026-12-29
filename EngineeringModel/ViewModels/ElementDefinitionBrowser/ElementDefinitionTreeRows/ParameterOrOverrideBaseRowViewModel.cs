@@ -55,11 +55,6 @@ namespace CDP4EngineeringModel.ViewModels
     public abstract class ParameterOrOverrideBaseRowViewModel : ParameterBaseRowViewModel<ParameterOrOverrideBase>
     {
         /// <summary>
-        /// The active participant.
-        /// </summary>
-        protected Participant activeParticipant;
-
-        /// <summary>
         /// Backing field for <see cref="IsPublishable"/>
         /// </summary>
         private bool isPublishable;
@@ -87,8 +82,6 @@ namespace CDP4EngineeringModel.ViewModels
         protected ParameterOrOverrideBaseRowViewModel(ParameterOrOverrideBase parameterOrOverrideBase, ISession session, IViewModelBase<Thing> containerViewModel, bool isReadOnly)
             : base(parameterOrOverrideBase, session, containerViewModel, isReadOnly)
         {
-            var engineeringModel = (EngineeringModel)this.Thing.TopContainer;
-            this.activeParticipant = engineeringModel.GetActiveParticipant(this.Session.ActivePerson);
             this.SetOwnerValue();
         }
 
@@ -119,7 +112,11 @@ namespace CDP4EngineeringModel.ViewModels
 
             if (valueset == null)
             {
-                this.LogNoValueSetError();
+                // a parameter staged in a dialog has no value sets until the data-source creates them on write
+                if (this.Thing.IsCached())
+                {
+                    this.LogNoValueSetError();
+                }
 
                 return;
             }

@@ -330,7 +330,9 @@ namespace CDP4EngineeringModel.ViewModels.Dialogs
         /// </summary>
         private void SetOptionProperties()
         {
-            var iteration = this.Thing.GetContainerOfType<Iteration>();
+            // the element definition of a parameter staged in a dialog is not contained yet; the dialog chain holds the iteration
+            var iteration = this.Thing.GetContainerOfType<Iteration>()
+                            ?? this.dialogViewModel.ChainOfContainer.OfType<Iteration>().FirstOrDefault();
 
             if (iteration == null)
             {
