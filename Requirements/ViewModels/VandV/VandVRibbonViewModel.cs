@@ -26,9 +26,7 @@
 namespace CDP4Requirements.ViewModels
 {
     using System;
-    using System.Collections.Generic;
     using System.Linq;
-    using System.Reactive.Linq;
 
     using CDP4Requirements.Rdl;
 
@@ -37,7 +35,6 @@ namespace CDP4Requirements.ViewModels
     using CDP4Composition.Mvvm;
 
     using CDP4Dal;
-    using CDP4Dal.Events;
 
     using ReactiveUI;
 
@@ -51,11 +48,6 @@ namespace CDP4Requirements.ViewModels
         /// The <see cref="VandVRdlService"/> shared by the menu items.
         /// </summary>
         private readonly VandVRdlService rdlService = new VandVRdlService();
-
-        /// <summary>
-        /// The open <see cref="ISession"/>s.
-        /// </summary>
-        private readonly List<ISession> sessions = new List<ISession>();
 
         /// <summary>
         /// Backing field for <see cref="HasModels"/>.
@@ -75,19 +67,10 @@ namespace CDP4Requirements.ViewModels
             this.OpenModels = new ReactiveList<VandVModelMenuItemViewModel>();
             this.OpenModels.CountChanged.Subscribe(count => this.HasModels = count != 0);
 
-            messageBus.Listen<SessionEvent>().Subscribe(this.SessionChangeEventHandler);
-
-            messageBus.Listen<ObjectChangedEvent>(typeof(EngineeringModel))
-                .Where(x => x.EventKind == EventKind.Added)
-                .Select(x => x.ChangedThing as EngineeringModel)
-                .ObserveOn(RxApp.MainThreadScheduler)
-                .Subscribe(this.EngineeringModelAddedEventHandler);
-
-            messageBus.Listen<ObjectChangedEvent>(typeof(EngineeringModel))
-                .Where(x => x.EventKind == EventKind.Removed)
-                .Select(x => x.ChangedThing as EngineeringModel)
-                .ObserveOn(RxApp.MainThreadScheduler)
-                .Subscribe(this.EngineeringModelRemovedEventHandler);
+            // the register's button already knows which models are open: it follows the iterations, because closing a
+            // model never reports the engineering model itself as removed, and it skips unsupported sessions
+            this.Browser.OpenModels.ItemsAdded.Subscribe(this.AddMenuItem);
+            this.Browser.OpenModels.ItemsRemoved.Subscribe(this.RemoveMenuItem);
         }
 
         /// <summary>
@@ -124,54 +107,21 @@ namespace CDP4Requirements.ViewModels
         public VandVMatrixRibbonViewModel Matrix { get; }
 
         /// <summary>
-        /// Adds a menu item for a newly opened <see cref="EngineeringModel"/>.
+        /// Adds the menu item of a newly opened <see cref="EngineeringModel"/>.
         /// </summary>
-        /// <param name="engineeringModel">The <see cref="EngineeringModel"/> that was added.</param>
-        private void EngineeringModelAddedEventHandler(EngineeringModel engineeringModel)
+        /// <param name="openModel">The opened model.</param>
+        private void AddMenuItem(EngineeringModelMenuGroupViewModel openModel)
         {
-            var session = this.sessions.SingleOrDefault(s => s.Assembler.Cache == engineeringModel.Cache);
-
-            if (session == null || this.OpenModels.Any(x => x.Model == engineeringModel))
-            {
-                return;
-            }
-
-            this.OpenModels.Add(new VandVModelMenuItemViewModel(engineeringModel, session, this.rdlService));
+            this.OpenModels.Add(new VandVModelMenuItemViewModel(openModel.Thing, openModel.Session, this.rdlService));
         }
 
         /// <summary>
-        /// Removes the menu item for a closed <see cref="EngineeringModel"/>.
+        /// Removes the menu item of an <see cref="EngineeringModel"/> whose last open <see cref="Iteration"/> was closed.
         /// </summary>
-        /// <param name="engineeringModel">The <see cref="EngineeringModel"/> that was removed.</param>
-        private void EngineeringModelRemovedEventHandler(EngineeringModel engineeringModel)
+        /// <param name="closedModel">The closed model.</param>
+        private void RemoveMenuItem(EngineeringModelMenuGroupViewModel closedModel)
         {
-            var menuItem = this.OpenModels.SingleOrDefault(x => x.Model == engineeringModel);
-
-            if (menuItem != null)
-            {
-                this.OpenModels.Remove(menuItem);
-            }
-        }
-
-        /// <summary>
-        /// Tracks open and closed <see cref="ISession"/>s.
-        /// </summary>
-        /// <param name="sessionChange">The <see cref="SessionEvent"/>.</param>
-        private void SessionChangeEventHandler(SessionEvent sessionChange)
-        {
-            if (sessionChange.Status == SessionStatus.Open)
-            {
-                this.sessions.Add(sessionChange.Session);
-            }
-            else if (sessionChange.Status == SessionStatus.Closed)
-            {
-                this.sessions.Remove(sessionChange.Session);
-
-                foreach (var menuItem in this.OpenModels.Where(x => x.Model.Cache == sessionChange.Session.Assembler.Cache).ToList())
-                {
-                    this.OpenModels.Remove(menuItem);
-                }
-            }
+            this.OpenModels.Remove(this.OpenModels.Single(x => x.Model == closedModel.Thing));
         }
     }
 }

@@ -30,6 +30,7 @@ namespace CDP4Requirements.Tests.ViewModels
     using System.Linq;
     using System.Reactive.Concurrency;
     using System.Reactive.Linq;
+    using System.Reflection;
     using System.Threading;
     using System.Threading.Tasks;
     using System.Windows;
@@ -42,6 +43,7 @@ namespace CDP4Requirements.Tests.ViewModels
 
     using CDP4Common.CommonData;
     using CDP4Common.EngineeringModelData;
+    using CDP4Common.ReportingData;
     using CDP4Common.SiteDirectoryData;
     using CDP4Common.Types;
 
@@ -49,6 +51,7 @@ namespace CDP4Requirements.Tests.ViewModels
     using CDP4Composition.Events;
     using CDP4Composition.Navigation;
     using CDP4Composition.Navigation.Interfaces;
+    using CDP4Composition.Services;
 
     using CDP4Dal;
     using CDP4Dal.Events;
@@ -653,6 +656,87 @@ namespace CDP4Requirements.Tests.ViewModels
             browser.DragOver(dropInfo.Object);
 
             Assert.That(dropInfo.Object.Effects, Is.EqualTo(DragDropEffects.None), "a requirement row is not a coverage target");
+        }
+
+        [Test]
+        public void VerifyThatARebuildUnhooksTheDiscardedItemRows()
+        {
+            var parameterDropped = typeof(VandVItemRowViewModel).GetField(nameof(VandVItemRowViewModel.ParameterDropped), BindingFlags.Instance | BindingFlags.NonPublic);
+
+            var requirement = this.AddRequirement("REQ-1", false);
+            var vnvItem = this.AddRequirement("VNV-1", true);
+            this.AddVerifiesRelationship(vnvItem, requirement);
+
+            var browser = this.CreateBrowser();
+            var discardedRow = browser.RequirementRows.Single().ContainedRows.OfType<VandVItemRowViewModel>().Single();
+
+            Assert.That(parameterDropped.GetValue(discardedRow), Is.Not.Null, "a row on screen forwards its drops to the browser");
+
+            var added = this.AddRequirement("REQ-2", false);
+            this.revision.Set(this.iteration, 10);
+            this.revision.Set(added, 10);
+            this.messageBus.SendObjectChangeEvent(added, EventKind.Added);
+
+            var currentRow = browser.RequirementRows.Single(x => x.ShortName == "REQ-1").ContainedRows.OfType<VandVItemRowViewModel>().Single();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(currentRow, Is.Not.SameAs(discardedRow), "adding a requirement rebuilds the whole tree");
+                Assert.That(parameterDropped.GetValue(currentRow), Is.Not.Null);
+                Assert.That(parameterDropped.GetValue(discardedRow), Is.Null, "a disposed row must not hold on to the browser");
+            });
+        }
+
+        [Test]
+        public async Task VerifyThatAnAnnotationIsNotDroppedSilentlyWhenTheParticipantCannotBeResolved()
+        {
+            var serviceLocator = new Mock<IServiceLocator>();
+            var messageBoxService = new Mock<IMessageBoxService>();
+            serviceLocator.Setup(x => x.GetInstance<IMessageBoxService>()).Returns(messageBoxService.Object);
+            ServiceLocator.SetLocatorProvider(() => serviceLocator.Object);
+
+            var requirement = this.AddRequirement("REQ-1", false);
+            var note = new EngineeringModelDataNote(Guid.NewGuid(), this.assembler.Cache, this.uri) { Content = "the note" };
+            var reference = new ModellingThingReference(requirement);
+            note.PrimaryAnnotatedThing = reference;
+            note.RelatedThing.Add(reference);
+            this.model.GenericNote.Add(note);
+
+            var browser = this.CreateBrowser();
+            browser.SelectedThing = browser.RequirementRows.Single();
+            browser.PopulateContextMenu();
+
+            var createCommand = browser.CreateAnnotationCommands.Values.First();
+            var replyCommand = browser.AnnotationMenuGroup.SubMenu.Single().SubMenu.Single(x => x.Header == "Reply...").MenuCommand;
+
+            // the open-iteration map holds a null tuple while the session re-assembles
+            this.session.Setup(x => x.OpenIterations).Returns(new Dictionary<Iteration, Tuple<DomainOfExpertise, Participant>> { { this.iteration, null } });
+
+            this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<IDialogViewModel>())).Returns(new BaseDialogResult(false));
+
+            await createCommand.Execute();
+            replyCommand.Execute(null);
+
+            messageBoxService.Verify(
+                x => x.Show(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<MessageBoxButton>(), It.IsAny<MessageBoxImage>()),
+                Times.Never,
+                "cancelling the dialog loses nothing, so there is nothing to report");
+
+            this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<IDialogViewModel>())).Returns(new BaseDialogResult(true));
+
+            await createCommand.Execute();
+
+            messageBoxService.Verify(
+                x => x.Show(It.IsAny<string>(), It.IsAny<string>(), MessageBoxButton.OK, MessageBoxImage.Error),
+                Times.Once,
+                "a confirmed annotation that cannot be written must be reported");
+
+            replyCommand.Execute(null);
+
+            messageBoxService.Verify(
+                x => x.Show(It.IsAny<string>(), It.IsAny<string>(), MessageBoxButton.OK, MessageBoxImage.Error),
+                Times.Exactly(2),
+                "and so must a confirmed reply");
         }
 
         [Test]

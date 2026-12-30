@@ -928,10 +928,7 @@ namespace CDP4Requirements.ViewModels
                 this.SelectedThing = null;
             }
 
-            foreach (var discarded in row.ContainedRows.OfType<VandVItemRowViewModel>())
-            {
-                discarded.ParameterDropped -= this.OnParameterDropped;
-            }
+            this.UnhookItemRows(row);
 
             row.ContainedRows.ClearAndDispose();
 
@@ -948,6 +945,18 @@ namespace CDP4Requirements.ViewModels
                         itemRow.ContainedRows.Add(new VandVStepRowViewModel(step, this.Session, itemRow));
                     }
                 }
+            }
+        }
+
+        /// <summary>
+        /// Detaches this browser from the V&amp;V item rows under a requirement row that are about to be disposed.
+        /// </summary>
+        /// <param name="row">The requirement row whose item rows are discarded.</param>
+        private void UnhookItemRows(RequirementCoverageRowViewModel row)
+        {
+            foreach (var discarded in row.ContainedRows.OfType<VandVItemRowViewModel>())
+            {
+                discarded.ParameterDropped -= this.OnParameterDropped;
             }
         }
 
@@ -1234,6 +1243,7 @@ namespace CDP4Requirements.ViewModels
 
             this.SelectedThing = null;
 
+            this.requirementRows.ForEach(this.UnhookItemRows);
             this.requirementRows.Clear();
             this.SpecificationRows.ClearAndDispose();
             this.PopulateRows();

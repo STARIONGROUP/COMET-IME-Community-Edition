@@ -164,6 +164,8 @@ namespace CDP4Requirements.Services
         /// <param name="vandVItem">The V&amp;V item whose procedure is being written.</param>
         /// <param name="steps">The procedure, in order.</param>
         /// <returns>A <see cref="Task"/>.</returns>
+        /// <exception cref="ArgumentNullException">The session or the V&amp;V item is null.</exception>
+        /// <exception cref="InvalidOperationException">The V&amp;V item is not contained in a <see cref="RequirementsSpecification"/>.</exception>
         public async Task WriteAsync(ISession session, Iteration iteration, Requirement vandVItem, IReadOnlyList<VandVProcedureStep> steps)
         {
             if (session == null)
@@ -185,7 +187,11 @@ namespace CDP4Requirements.Services
             }
 
             var mrdl = VandVCoverageQuery.QueryRequiredRdl(iteration);
-            var specification = (RequirementsSpecification)vandVItem.Container;
+
+            if (!(vandVItem.Container is RequirementsSpecification specification))
+            {
+                throw new InvalidOperationException($"'{vandVItem.ShortName}' is not contained in a requirements specification, so its procedure steps have nowhere to be stored.");
+            }
 
             var iterationClone = iteration.Clone(false);
             var transaction = new ThingTransaction(TransactionContextResolver.ResolveContext(iteration), iterationClone);

@@ -30,6 +30,7 @@ namespace CDP4Requirements.Tests.ViewModels
     using System.Reactive.Concurrency;
     using System.Threading;
 
+    using CDP4Requirements.Rdl;
     using CDP4Requirements.ViewModels;
 
     using CDP4Common.CommonData;
@@ -196,6 +197,39 @@ namespace CDP4Requirements.Tests.ViewModels
                 Assert.That(row["Categories"], Is.EqualTo("Functional"));
                 Assert.That(row["Owner"], Is.EqualTo("SYS"));
                 Assert.That(matrix.MatrixTable.Columns.Contains("Requirement Text"), Is.False, "the requirement text is not wanted in the matrix");
+            });
+        }
+
+        [Test]
+        public void VerifyThatAStageGateDeclaredTwiceKeepsItsCoverageInOneColumn()
+        {
+            var stageType = new EnumerationParameterType(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = VandVParameter.Stage, Name = "stage" };
+            stageType.ValueDefinition.Add(new EnumerationValueDefinition(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "PDR", ShortName = "PDR" });
+            stageType.ValueDefinition.Add(new EnumerationValueDefinition(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "PDR", ShortName = "PDR_2" });
+            stageType.ValueDefinition.Add(new EnumerationValueDefinition(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "CDR", ShortName = "CDR" });
+
+            var mrdl = new ModelReferenceDataLibrary(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = "MRDL" };
+            mrdl.ParameterType.Add(stageType);
+            this.modelSetup.RequiredRdl.Add(mrdl);
+
+            var requirement = new Requirement(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = "REQ-1", Name = "req", Owner = this.domain };
+            var item = new Requirement(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = "VNV-1", Name = "item", Owner = this.domain };
+            item.Category.Add(new Category(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = VandVCategory.VnVItem });
+            item.SetVandVAttribute(VandVParameter.Stage, "PDR", this.assembler.Cache, this.uri);
+            this.specification.Requirement.Add(requirement);
+            this.specification.Requirement.Add(item);
+
+            var verifies = new BinaryRelationship(Guid.NewGuid(), this.assembler.Cache, this.uri) { Source = item, Target = requirement };
+            verifies.Category.Add(new Category(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = VandVCategory.Verifies });
+            this.iteration.Relationship.Add(verifies);
+
+            var matrix = this.CreateMatrix();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(matrix.PossibleStages, Is.EqualTo(new[] { "All stage gates", "PDR", "CDR" }));
+                Assert.That(matrix.MatrixTable.Columns.Contains("PDR (2)"), Is.False);
+                Assert.That(matrix.MatrixTable.Rows[0]["PDR"], Does.Contain("VNV-1"), "the coverage must not be overwritten by the empty cell of the duplicate gate");
             });
         }
 

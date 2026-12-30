@@ -340,12 +340,12 @@ namespace CDP4Composition.Mvvm
                 var dialogViewModel = new AnnotationDialogViewModel(kind, annotatedThing);
                 var result = this.DialogNavigationService.NavigateModal(dialogViewModel);
 
-                var participantAndDomain = this.QueryParticipantAndDomain();
-
-                if (result?.Result != true || participantAndDomain == null)
+                if (result?.Result != true)
                 {
                     return;
                 }
+
+                var participantAndDomain = this.QueryParticipantAndDomain();
 
                 await this.annotationService.CreateAsync(
                     this.Session,
@@ -375,12 +375,12 @@ namespace CDP4Composition.Mvvm
                 var dialogViewModel = new AnnotationDialogViewModel(annotation);
                 var result = this.DialogNavigationService.NavigateModal(dialogViewModel);
 
-                var participantAndDomain = this.QueryParticipantAndDomain();
-
-                if (result?.Result != true || participantAndDomain == null)
+                if (result?.Result != true)
                 {
                     return;
                 }
+
+                var participantAndDomain = this.QueryParticipantAndDomain();
 
                 await this.annotationService.ReplyAsync(this.Session, annotation, participantAndDomain.Item2, dialogViewModel.Content);
             }
@@ -430,12 +430,14 @@ namespace CDP4Composition.Mvvm
         /// <summary>
         /// Resolves the domain and participant the current user acts as in this iteration.
         /// </summary>
-        /// <returns>The pair, or null while the open-iteration map is being re-assembled.</returns>
+        /// <returns>The pair; never null.</returns>
+        /// <exception cref="InvalidOperationException">The open-iteration map is being re-assembled and holds no pair.</exception>
         private Tuple<DomainOfExpertise, Participant> QueryParticipantAndDomain()
         {
             this.Session.OpenIterations.TryGetValue(this.Thing, out var participantAndDomain);
 
-            return participantAndDomain;
+            return participantAndDomain
+                   ?? throw new InvalidOperationException("Your domain and participant could not be determined because the model is being refreshed. Please try again.");
         }
 
         /// <summary>
