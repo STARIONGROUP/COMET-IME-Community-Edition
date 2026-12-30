@@ -28,6 +28,7 @@ namespace CDP4ReferenceDataMapper.Tests.ViewModels.StateToParameterTypeMapper
     using System;
     using System.Collections.Concurrent;
     using System.Collections.Generic;
+    using System.Linq;
 
     using CDP4Common.CommonData;
     using CDP4Common.EngineeringModelData;
@@ -502,6 +503,99 @@ namespace CDP4ReferenceDataMapper.Tests.ViewModels.StateToParameterTypeMapper
 
             Assert.AreEqual("-", parameterValueRow[this.actualFinitateSte_standby.ShortName]);
             Assert.AreEqual("-", parameterValueRow[this.dataSourceManager.GetOrgValueColumnName(this.actualFinitateSte_standby.ShortName)]);
+        }
+
+        [Test]
+        public void Verify_that_mappings_and_values_survive_a_change_of_the_actual_finite_state_list()
+        {
+            this.AddStateTheWayTheServerDoes("Safe");
+
+            var sourceValueSet = this.elementDefinition_1.Parameter.Single(x => x.ParameterType == this.sourceParameterType_1).ValueSet.Single();
+            sourceValueSet.Manual = new ValueArray<string>(new List<string> { "120" });
+
+            this.dataSourceManager = new DataSourceManager(this.iteration,
+                this.elementDefinitionCategory_2,
+                this.actualFiniteStateList,
+                this.sourceParameterTypes_1,
+                this.mappingParameterType_1,
+                this.valueParameterType_1);
+
+            var parameterMappingRow = this.dataSourceManager.DataTable.Rows[2];
+            var parameterValueRow = this.dataSourceManager.DataTable.Rows[3];
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(parameterMappingRow["On"], Is.EqualTo(this.sourceParameterType_1.Iid.ToString()), "the state has a new Iid, but it is still the same state");
+                Assert.That(parameterValueRow["On"], Is.EqualTo("100"));
+                Assert.That(parameterMappingRow["Off"], Is.Empty, "the value was changed outside the mapper, so it is no longer a mapped value");
+                Assert.That(parameterMappingRow["Safe"], Is.Empty, "the added state still has to be mapped");
+            });
+
+            var updatedValueCount = this.dataSourceManager.RefreshAllMappedValues();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(updatedValueCount, Is.EqualTo(1));
+                Assert.That(parameterValueRow["On"], Is.EqualTo("120"), "a mapped value follows its source");
+                Assert.That(parameterValueRow["Off"], Is.EqualTo("150"), "a value that is not mapped must not be erased");
+                Assert.That(parameterValueRow["Safe"], Is.EqualTo("-"));
+            });
+        }
+
+        [Test]
+        public void Verify_that_removing_a_single_mapping_still_clears_its_value()
+        {
+            this.dataSourceManager = new DataSourceManager(this.iteration,
+                this.elementDefinitionCategory_2,
+                this.actualFiniteStateList,
+                this.sourceParameterTypes_1,
+                this.mappingParameterType_1,
+                this.valueParameterType_1);
+
+            var parameterMappingRow = this.dataSourceManager.DataTable.Rows[2];
+            var parameterValueRow = this.dataSourceManager.DataTable.Rows[3];
+
+            this.dataSourceManager.SetValue("On", parameterMappingRow, null);
+
+            Assert.That(this.dataSourceManager.TryRefreshMappedValue(parameterMappingRow, "On"), Is.True);
+            Assert.That(parameterValueRow["On"], Is.EqualTo("-"));
+        }
+
+        /// <summary>
+        /// Adds a state to the <see cref="ActualFiniteStateList"/> the way the server does: every
+        /// <see cref="ActualFiniteState"/> is replaced by a new one with another Iid, and the values are carried over.
+        /// </summary>
+        /// <param name="shortName">The short name of the added state.</param>
+        private void AddStateTheWayTheServerDoes(string shortName)
+        {
+            var valueParameter = this.elementDefinition_1.Parameter.Single(x => x.ParameterType == this.valueParameterType_1);
+            var valueParameterOverride = this.elementUsage_1.ParameterOverride.Single(x => x.ParameterType == this.valueParameterType_1);
+
+            this.actualFiniteStateList.ActualState.Clear();
+
+            foreach (var valueSet in valueParameter.ValueSet)
+            {
+                var recreatedState = new ActualFiniteState(Guid.NewGuid(), this.cache, this.uri);
+                recreatedState.PossibleState.AddRange(valueSet.ActualState.PossibleState);
+                this.actualFiniteStateList.ActualState.Add(recreatedState);
+                valueSet.ActualState = recreatedState;
+            }
+
+            var possibleState = new PossibleFiniteState(Guid.NewGuid(), this.cache, this.uri) { Name = shortName, ShortName = shortName };
+            this.possibleFiniteStateList.PossibleState.Add(possibleState);
+
+            var addedState = new ActualFiniteState(Guid.NewGuid(), this.cache, this.uri);
+            addedState.PossibleState.Add(possibleState);
+            this.actualFiniteStateList.ActualState.Add(addedState);
+
+            var addedValueSet = new ParameterValueSet(Guid.NewGuid(), this.cache, this.uri) { ActualState = addedState };
+            valueParameter.ValueSet.Add(addedValueSet);
+
+            valueParameterOverride.ValueSet.Add(new ParameterOverrideValueSet(Guid.NewGuid(), this.cache, this.uri)
+            {
+                Computed = new ValueArray<string>(new List<string> { "-" }),
+                ParameterValueSet = addedValueSet
+            });
         }
     }
 }
