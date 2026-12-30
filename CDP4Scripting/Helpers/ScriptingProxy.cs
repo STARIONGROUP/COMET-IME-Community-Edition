@@ -91,9 +91,9 @@ namespace CDP4Scripting.Helpers
         internal IThingDialogNavigationService ThingDialogNavigationService { get; private set; }
 
         /// <summary>
-        /// Gets or sets the view-model which calls the method of this class. 
+        /// Gets the view-model which calls the method of this class, or <c>null</c> when the proxy is not bound to a panel.
         /// </summary>
-        public IScriptPanelViewModel ScriptingPanelViewModel { get; set; }
+        public IScriptPanelViewModel ScriptingPanelViewModel { get; private set; }
 
         /// <summary>
         /// Gets or sets the list of the command completion data.
@@ -105,6 +105,17 @@ namespace CDP4Scripting.Helpers
         /// </summary>
         [Documentation("NestedElementTreeGenerator", "Allows the usage of the methods of this class.")]
         public NestedElementTreeGenerator NestedElementTreeGenerator { get; private set; }
+
+        /// <summary>
+        /// Creates a proxy that performs the commands for one panel, so concurrent panels cannot write to each other's output.
+        /// </summary>
+        /// <param name="scriptPanelViewModel">The panel the new proxy is bound to.</param>
+        /// <returns>A new <see cref="ScriptingProxy"/> with the same services, bound to <paramref name="scriptPanelViewModel"/>.</returns>
+        public IScriptingProxy ForPanel(IScriptPanelViewModel scriptPanelViewModel) =>
+            new ScriptingProxy(this.ThingDialogNavigationService, this.PanelNavigationService, this.DialogNavigationService)
+            {
+                ScriptingPanelViewModel = scriptPanelViewModel
+            };
 
         /// <summary>
         /// A command to clear the output.

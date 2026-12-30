@@ -34,9 +34,12 @@ namespace CDP4Scripting.Tests.ViewModels
     using System.Xml.Xsl;
 
     using CDP4Composition.Mvvm;
+    using CDP4Composition.Navigation;
+    using CDP4Composition.Navigation.Interfaces;
 
     using CDP4Dal;
 
+    using CDP4Scripting.Helpers;
     using CDP4Scripting.Interfaces;
     using CDP4Scripting.ViewModels;
 
@@ -70,6 +73,7 @@ namespace CDP4Scripting.Tests.ViewModels
         {
             this.messageBus = new CDPMessageBus();
             this.scriptingProxy = new Mock<IScriptingProxy>();
+            this.scriptingProxy.Setup(x => x.ForPanel(It.IsAny<IScriptPanelViewModel>())).Returns(this.scriptingProxy.Object);
             this.openSessions = new ReactiveList<ISession>();
             this.pythonScriptPanelViewModel = new PythonScriptPanelViewModel("python script", this.scriptingProxy.Object, this.messageBus, this.openSessions);
 
@@ -87,13 +91,13 @@ namespace CDP4Scripting.Tests.ViewModels
         public async Task VerifyThatPythonCodeCanBeExecuted()
         {
             await this.pythonScriptPanelViewModel.ClearOutputCommand.Execute();
-            this.pythonScriptPanelViewModel.Execute("print(\"Hello, world!\")");
+            await this.pythonScriptPanelViewModel.ExecuteAsync("print(\"Hello, world!\")");
             var outputContent = new TextRange(this.pythonScriptPanelViewModel.OutputTerminal.Document.ContentStart, this.pythonScriptPanelViewModel.OutputTerminal.Document.ContentEnd);
 
             Assert.That(outputContent.Text, Is.EqualTo("Hello, world!\r\n"));
 
             var command = $"{ScriptPanelViewModel.Command}.Help()";
-            Assert.DoesNotThrow(() => this.pythonScriptPanelViewModel.Execute(command));
+            Assert.DoesNotThrowAsync(() => this.pythonScriptPanelViewModel.ExecuteAsync(command));
             this.scriptingProxy.Verify(x => x.Help(), Times.Once);
         }
 
@@ -119,10 +123,10 @@ def PrintHello(name):
         }
 
         [Test]
-        public void VerifyThatUpdateAndClearScopeVariablesWorks()
+        public async Task VerifyThatUpdateAndClearScopeVariablesWorks()
         {
-            this.pythonScriptPanelViewModel.Execute("a=2");
-            this.pythonScriptPanelViewModel.Execute("b=\"hello world\"");
+            await this.pythonScriptPanelViewModel.ExecuteAsync("a=2");
+            await this.pythonScriptPanelViewModel.ExecuteAsync("b=\"hello world\"");
 
             Assert.That(this.pythonScriptPanelViewModel.ScriptVariables.Count, Is.EqualTo(4));
 
@@ -142,6 +146,26 @@ def PrintHello(name):
 
             this.pythonScriptPanelViewModel.ClearScopeVariables();
             Assert.AreEqual(0, this.pythonScriptPanelViewModel.ScriptVariables.Count);
+        }
+
+        [Test]
+        public async Task VerifyThatConcurrentPanelsKeepTheirOwnOutput()
+        {
+            var sharedProxy = new ScriptingProxy(new Mock<IThingDialogNavigationService>().Object, new Mock<IPanelNavigationService>().Object, new Mock<IDialogNavigationService>().Object);
+            var panelA = new PythonScriptPanelViewModel("panel A", sharedProxy, this.messageBus, this.openSessions);
+            var panelB = new PythonScriptPanelViewModel("panel B", sharedProxy, this.messageBus, this.openSessions);
+            AppDomain.CurrentDomain.SetData("panelB", panelB);
+
+            // panel B starts a run while the script of panel A is still running, then panel A calls the proxy
+            await panelA.ExecuteAsync("from System import AppDomain\nAppDomain.CurrentDomain.GetData('panelB').ExecuteAsync('pass')\nCommand.Help()");
+
+            AppDomain.CurrentDomain.SetData("panelB", null);
+
+            var outputA = new TextRange(panelA.OutputTerminal.Document.ContentStart, panelA.OutputTerminal.Document.ContentEnd).Text;
+            var outputB = new TextRange(panelB.OutputTerminal.Document.ContentStart, panelB.OutputTerminal.Document.ContentEnd).Text;
+
+            Assert.That(outputA, Does.Contain("CDP4-COMET Commands"));
+            Assert.That(outputB, Does.Not.Contain("CDP4-COMET Commands"));
         }
 
         [Test]
