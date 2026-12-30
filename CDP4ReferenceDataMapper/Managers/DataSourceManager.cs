@@ -298,7 +298,7 @@ namespace CDP4ReferenceDataMapper.Managers
 
                 var newPropertyValue =
                     string.IsNullOrWhiteSpace(parameterTypeIid)
-                        ? "-"
+                        ? this.GetUnmappedValue(row, valueRow, actualState)
                         : this.GetElementDefinitionParameterValueForDataRow(row, new Guid(parameterTypeIid));
 
                 var updated = valueRow[actualState].ToString() != newPropertyValue;
@@ -319,6 +319,23 @@ namespace CDP4ReferenceDataMapper.Managers
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Gets the value of a state that has no mapping: cleared when its mapping was removed by the user, otherwise the
+        /// stored value, because a value that did not come from a mapping is not for the mapper to erase.
+        /// </summary>
+        /// <param name="mappingRow">The mapping <see cref="DataRow"/></param>
+        /// <param name="valueRow">The value <see cref="DataRow"/> that belongs to <paramref name="mappingRow"/></param>
+        /// <param name="actualState">The shortname of the <see cref="ActualFiniteState"/></param>
+        /// <returns>The value for the unmapped state</returns>
+        private string GetUnmappedValue(DataRow mappingRow, DataRow valueRow, string actualState)
+        {
+            var orgValueColumnName = this.GetOrgValueColumnName(actualState);
+
+            return string.IsNullOrWhiteSpace(mappingRow[orgValueColumnName].ToString())
+                ? valueRow[orgValueColumnName].ToString()
+                : "-";
         }
 
         /// <summary>
@@ -487,11 +504,16 @@ namespace CDP4ReferenceDataMapper.Managers
 
                                             if (parameterToStateMapping?.Any() ?? false)
                                             {
+                                                // the server recreates every state, with a new Iid, when its list changes; the short name stays
                                                 var originallySavedMapping =
                                                     parameterToStateMapping
                                                         .SingleOrDefault(
                                                             x =>
-                                                                x.ActualFiniteStateIid == currentValueSet.ActualState.Iid);
+                                                                x.ActualFiniteStateIid == currentValueSet.ActualState.Iid)
+                                                    ?? parameterToStateMapping
+                                                        .SingleOrDefault(
+                                                            x =>
+                                                                x.ActualFiniteStateShortName == columnName);
 
                                                 if (currentValueSetValue == originallySavedMapping?.Value)
                                                 {
