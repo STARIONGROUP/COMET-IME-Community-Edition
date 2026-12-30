@@ -1,5 +1,5 @@
 ﻿// --------------------------------------------------------------------------------------------------------------------
-// <copyright file="CopyElementDefinitionCreator.cs" company="Starion Group S.A.">
+// <copyright file="DuplicateElementDefinitionCreator.cs" company="Starion Group S.A.">
 //    Copyright (c) 2015-2026 Starion Group S.A.
 //
 //    Author: Sam Gerené, Alex Vorobiev, Alexander van Delft, Nathanael Smiechowski, Antoine Théate, Rowan de Voogt
@@ -38,9 +38,9 @@ namespace CDP4EngineeringModel.Utilities
     using CDP4Dal.Operations;
 
     /// <summary>
-    /// The class responsible for copying Element Definition
+    /// The class responsible for duplicating an <see cref="ElementDefinition"/>
     /// </summary>
-    internal class CopyElementDefinitionCreator
+    internal class DuplicateElementDefinitionCreator
     {
         /// <summary>
         /// The string added to the element definition name
@@ -54,7 +54,7 @@ namespace CDP4EngineeringModel.Utilities
         private const string DuplicateShortNameAffix = "_Duplicate";
 
         /// <summary>
-        /// The <see cref="ISession"/> in which the copy is performed
+        /// The <see cref="ISession"/> in which the duplication is performed
         /// </summary>
         private readonly ISession session;
 
@@ -69,10 +69,10 @@ namespace CDP4EngineeringModel.Utilities
         private readonly Dictionary<ParameterValueSetBase, ParameterValueSetBase> valueSetMap = new Dictionary<ParameterValueSetBase, ParameterValueSetBase>();
 
         /// <summary>
-        /// Initializes a new instance of the <see cref="CopyElementDefinitionCreator"/> class
+        /// Initializes a new instance of the <see cref="DuplicateElementDefinitionCreator"/> class
         /// </summary>
         /// <param name="session">The associated <see cref="ISession"/></param>
-        public CopyElementDefinitionCreator(ISession session)
+        public DuplicateElementDefinitionCreator(ISession session)
         {
             this.session = session;
         }
@@ -81,9 +81,9 @@ namespace CDP4EngineeringModel.Utilities
         /// Perform the duplicate operation of an <see cref="ElementDefinition"/>
         /// </summary>
         /// <param name="elementDefinition">The <see cref="ElementDefinition"/> to duplicate</param>
-        /// <param name="areUsagesCopied">A value indicating whether the contained <see cref="ElementUsage"/>s are duplicated as well</param>
+        /// <param name="areUsagesDuplicated">A value indicating whether the contained <see cref="ElementUsage"/>s are duplicated as well</param>
         /// <returns>An awaitable <see cref="Task"/></returns>
-        public async Task Copy(ElementDefinition elementDefinition, bool areUsagesCopied)
+        public async Task Duplicate(ElementDefinition elementDefinition, bool areUsagesDuplicated)
         {
             var iterationClone = (Iteration)elementDefinition.Container.Clone(false);
             var transactionContext = TransactionContextResolver.ResolveContext(iterationClone);
@@ -91,7 +91,7 @@ namespace CDP4EngineeringModel.Utilities
 
             var clone = elementDefinition.Clone(true);
 
-            if (!areUsagesCopied)
+            if (!areUsagesDuplicated)
             {
                 clone.ContainedElement.Clear();
             }
@@ -145,6 +145,7 @@ namespace CDP4EngineeringModel.Utilities
         /// <summary>
         /// Makes the currently selected <see cref="DomainOfExpertise"/> the owner of every duplicated <see cref="IOwnedThing"/>
         /// that the active user has no write permission on, so that the duplication is not rejected by the data-source.
+        /// A <see cref="ParameterSubscription"/> that the active user has no write permission on is removed from the duplicate instead.
         /// </summary>
         /// <param name="original">The original <see cref="ElementDefinition"/></param>
         /// <param name="deepClone">The clone, which still carries the <see cref="Thing.Iid"/>s of the original</param>
@@ -168,10 +169,10 @@ namespace CDP4EngineeringModel.Utilities
                 ownedThing.Owner = selectedDomain;
             }
 
-            // a ParameterSubscription may not be owned by the owner of the Parameter or ParameterOverride it subscribes to
+            // the selected domain never made the claimed subscriptions, and an owner may not subscribe to its own Parameter or ParameterOverride
             foreach (var parameterOrOverride in deepClone.QueryContainedThingsDeep().OfType<ParameterOrOverrideBase>())
             {
-                foreach (var parameterSubscription in parameterOrOverride.ParameterSubscription.Where(subscription => subscription.Owner == parameterOrOverride.Owner).ToList())
+                foreach (var parameterSubscription in parameterOrOverride.ParameterSubscription.Where(subscription => notWritableIids.Contains(subscription.Iid) || subscription.Owner == parameterOrOverride.Owner).ToList())
                 {
                     parameterOrOverride.ParameterSubscription.Remove(parameterSubscription);
                 }
@@ -179,14 +180,14 @@ namespace CDP4EngineeringModel.Utilities
         }
 
         /// <summary>
-        /// Resolve the references of the copy
+        /// Resolve the references of the duplicate
         /// </summary>
         /// <param name="original">The original <see cref="ElementDefinition"/></param>
         /// <param name="deepClone">The clone</param>
         private void ResolveReferences(ElementDefinition original, ElementDefinition deepClone)
         {
             // Order of the item in a list is should be kept when cloning
-            // register mapping between original and copy
+            // register mapping between original and duplicate
             for (var i = 0; i < original.ParameterGroup.Count; i++)
             {
                 this.groupMap.Add(original.ParameterGroup[i], deepClone.ParameterGroup[i]);

@@ -314,9 +314,9 @@ namespace CDP4EngineeringModel.ViewModels
         public ReactiveCommand<Unit, Unit> CreateElementDefinition { get; private set; }
 
         /// <summary>
-        /// Gets the <see cref="ReactiveCommand"/> used to copy a <see cref="ElementDefinition"/>
+        /// Gets the <see cref="ReactiveCommand"/> used to duplicate an <see cref="ElementDefinition"/>
         /// </summary>
-        public ReactiveCommand<Unit, Unit> CopyElementDefinitionCommand { get; private set; }
+        public ReactiveCommand<Unit, Unit> DuplicateElementDefinitionCommand { get; private set; }
 
         /// <summary>
         /// Gets the <see cref="ReactiveCommand"/> used to copy a <see cref="Parameter"/> or a <see cref="ParameterGroup"/> to the clipboard
@@ -615,7 +615,7 @@ namespace CDP4EngineeringModel.ViewModels
 
             this.CreateParameterGroup = ReactiveCommandCreator.Create(this.ExecuteCreateParameterGroup, this.WhenAnyValue(vm => vm.CanCreateParameterGroup));
             this.CreateElementDefinition = ReactiveCommandCreator.Create(() => this.ExecuteCreateCommand<ElementDefinition>(this.Thing), this.WhenAnyValue(vm => vm.CanCreateElementDefinition));
-            this.CopyElementDefinitionCommand = ReactiveCommandCreator.Create(this.ExecuteCopyElementDefinition, this.WhenAnyValue(vm => vm.CanCreateElementDefinition));
+            this.DuplicateElementDefinitionCommand = ReactiveCommandCreator.Create(this.ExecuteDuplicateElementDefinition, this.WhenAnyValue(vm => vm.CanCreateElementDefinition));
             this.CopyParameterGroupCommand = ReactiveCommandCreator.Create(this.ExecuteCopyParameterGroup, this.WhenAnyValue(vm => vm.CanCopyParameterGroup));
             this.PasteParameterGroupCommand = ReactiveCommandCreator.Create(this.ExecutePasteParameterGroup, this.WhenAnyValue(vm => vm.CanPasteParameterGroup));
             this.CreateSubscriptionCommand = ReactiveCommandCreator.Create(this.ExecuteCreateSubscriptionCommand, this.WhenAnyValue(x => x.CanCreateSubscription));
@@ -705,7 +705,7 @@ namespace CDP4EngineeringModel.ViewModels
             {
                 this.ContextMenu.Insert(0, new ContextMenuItemViewModel("Create an Element Definition", "", this.CreateElementDefinition, MenuItemKind.Create, ClassKind.ElementDefinition));
                 this.ContextMenu.Insert(1, new ContextMenuItemViewModel("Create a Parameter Group", "", this.CreateParameterGroup, MenuItemKind.Create, ClassKind.ParameterGroup));
-                this.ContextMenu.Insert(2, new ContextMenuItemViewModel("Duplicate the Element Definition", "", this.CopyElementDefinitionCommand, MenuItemKind.Copy, ClassKind.ElementDefinition));
+                this.ContextMenu.Insert(2, new ContextMenuItemViewModel("Duplicate the Element Definition", "", this.DuplicateElementDefinitionCommand, MenuItemKind.Copy, ClassKind.ElementDefinition));
                 this.ContextMenu.Insert(3, new ContextMenuItemViewModel("Paste a Parameter or Parameter Group", "CTRL+V", this.PasteParameterGroupCommand, MenuItemKind.None, ClassKind.Parameter));
                 this.ContextMenu.Insert(4, new ContextMenuItemViewModel("Highlight Element Usages", "", this.HighlightElementUsagesCommand, MenuItemKind.Highlight, ClassKind.ElementUsage));
                 this.ContextMenu.Insert(5, new ContextMenuItemViewModel("Change Ownership", "", this.ChangeOwnershipCommand, MenuItemKind.Edit, ClassKind.NotThing));
@@ -1289,26 +1289,26 @@ namespace CDP4EngineeringModel.ViewModels
         }
 
         /// <summary>
-        /// Execute the <see cref="CopyElementDefinitionCommand"/>
+        /// Execute the <see cref="DuplicateElementDefinitionCommand"/>
         /// </summary>
-        private async void ExecuteCopyElementDefinition()
+        private async void ExecuteDuplicateElementDefinition()
         {
             var elementDef = this.SelectedThing.Thing as ElementDefinition;
-            var copyUsage = true;
+            var duplicateUsages = true;
 
             if (elementDef != null && elementDef.ContainedElement.Any())
             {
                 var yesNoDialogViewModel = new YesNoDialogViewModel("Confirmation", "Would you like to duplicate the Element Usages?");
                 var result = this.DialogNavigationService.NavigateModal(yesNoDialogViewModel);
 
-                copyUsage = result.Result.HasValue && result.Result.Value;
+                duplicateUsages = result.Result.HasValue && result.Result.Value;
             }
 
             try
             {
                 this.IsBusy = true;
-                var copyCreator = new CopyElementDefinitionCreator(this.Session);
-                await copyCreator.Copy((ElementDefinition)this.SelectedThing.Thing, copyUsage);
+                var duplicateCreator = new DuplicateElementDefinitionCreator(this.Session);
+                await duplicateCreator.Duplicate((ElementDefinition)this.SelectedThing.Thing, duplicateUsages);
             }
             catch (Exception exception)
             {

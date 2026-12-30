@@ -1,5 +1,5 @@
 ﻿// --------------------------------------------------------------------------------------------------------------------
-// <copyright file="CopyElementDefinitionCreatorTestFixture.cs" company="Starion Group S.A.">
+// <copyright file="DuplicateElementDefinitionCreatorTestFixture.cs" company="Starion Group S.A.">
 //    Copyright (c) 2015-2026 Starion Group S.A.
 //
 //    Author: Sam Gerené, Alex Vorobiev, Alexander van Delft, Nathanael Smiechowski, Antoine Théate, Omar Elebiary
@@ -49,10 +49,10 @@ namespace CDP4EngineeringModel.Tests.Utilities
     using NUnit.Framework;
 
     /// <summary>
-    /// Suite of tests for the <see cref="CopyElementDefinitionCreator"/> class
+    /// Suite of tests for the <see cref="DuplicateElementDefinitionCreator"/> class
     /// </summary>
     [TestFixture]
-    public class CopyElementDefinitionCreatorTestFixture
+    public class DuplicateElementDefinitionCreatorTestFixture
     {
         private Uri uri = new Uri("http://test.com");
         private Mock<ISession> session;
@@ -175,18 +175,18 @@ namespace CDP4EngineeringModel.Tests.Utilities
         }
 
         [Test]
-        public void VerifyThatCopyWithUsageWorks()
+        public void VerifyThatDuplicateWithUsageWorks()
         {
-            var copy = new CopyElementDefinitionCreator(this.session.Object);
-            copy.Copy(this.elementDef1, true);
+            var creator = new DuplicateElementDefinitionCreator(this.session.Object);
+            creator.Duplicate(this.elementDef1, true);
             this.session.Verify(x => x.Write(It.Is<OperationContainer>(c => c.Operations.Count(op => op.OperationKind == OperationKind.Create) == 10)));
         }
 
         [Test]
-        public void VerifyThatCopyWithoutUsageWorks()
+        public void VerifyThatDuplicateWithoutUsageWorks()
         {
-            var copy = new CopyElementDefinitionCreator(this.session.Object);
-            copy.Copy(this.elementDef1, false);
+            var creator = new DuplicateElementDefinitionCreator(this.session.Object);
+            creator.Duplicate(this.elementDef1, false);
             this.session.Verify(x => x.Write(It.Is<OperationContainer>(c => c.Operations.Count(op => op.OperationKind == OperationKind.Create) == 5)));
         }
 
@@ -215,6 +215,40 @@ namespace CDP4EngineeringModel.Tests.Utilities
             // the subscription of the selected domain may not survive on a Parameter that domain now owns
             Assert.That(createdThings.OfType<CDP4Common.DTO.ParameterSubscription>().Select(x => x.Owner), Is.EqualTo(new[] { this.otherDomain.Iid }));
             Assert.That(createdThings.OfType<CDP4Common.DTO.ParameterSubscriptionValueSet>().Count(), Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task VerifyThatNotWritableSubscriptionsAreNotDuplicated()
+        {
+            // the second domain of the active user owns the Parameter and the ParameterOverride, so both are writable and keep their owner
+            var secondDomain = new DomainOfExpertise(Guid.NewGuid(), this.cache, this.uri) { ShortName = "AOCS" };
+            var powerDomain = new DomainOfExpertise(Guid.NewGuid(), this.cache, this.uri) { ShortName = "PWR" };
+            this.parameter1.Owner = secondDomain;
+            this.parameterOverride.Owner = secondDomain;
+
+            var powerSubscription = new ParameterSubscription(Guid.NewGuid(), this.cache, this.uri) { Owner = powerDomain };
+            this.parameter1.ParameterSubscription.Add(powerSubscription);
+
+            this.permissionService.Setup(x => x.CanWrite(this.sub1)).Returns(false);
+            this.permissionService.Setup(x => x.CanWrite(this.sub2)).Returns(false);
+            this.permissionService.Setup(x => x.CanWrite(powerSubscription)).Returns(false);
+
+            var createdThings = await this.ExecuteDuplicate();
+
+            Assert.That(createdThings.OfType<CDP4Common.DTO.Parameter>().Single().Owner, Is.EqualTo(secondDomain.Iid));
+            Assert.That(createdThings.OfType<CDP4Common.DTO.ParameterOverride>().Single().Owner, Is.EqualTo(secondDomain.Iid));
+            Assert.That(createdThings.OfType<CDP4Common.DTO.ParameterSubscription>(), Is.Empty);
+            Assert.That(createdThings.OfType<CDP4Common.DTO.ParameterSubscriptionValueSet>(), Is.Empty);
+
+            // a subscription that the selected domain already has is the only one that remains
+            var selectedDomainSubscription = new ParameterSubscription(Guid.NewGuid(), this.cache, this.uri) { Owner = this.selectedDomain };
+            this.parameter1.ParameterSubscription.Add(selectedDomainSubscription);
+
+            createdThings = await this.ExecuteDuplicate();
+
+            var duplicatedSubscription = createdThings.OfType<CDP4Common.DTO.ParameterSubscription>().Single();
+            Assert.That(duplicatedSubscription.Owner, Is.EqualTo(this.selectedDomain.Iid));
+            Assert.That(createdThings.OfType<CDP4Common.DTO.Parameter>().Single().ParameterSubscription, Is.EqualTo(new[] { duplicatedSubscription.Iid }));
         }
 
         [Test]
@@ -261,7 +295,7 @@ namespace CDP4EngineeringModel.Tests.Utilities
             OperationContainer operationContainer = null;
             this.session.Setup(x => x.Write(It.IsAny<OperationContainer>())).Callback<OperationContainer>(x => operationContainer = x).Returns(Task.CompletedTask);
 
-            await new CopyElementDefinitionCreator(this.session.Object).Copy(this.elementDef1, true);
+            await new DuplicateElementDefinitionCreator(this.session.Object).Duplicate(this.elementDef1, true);
 
             return operationContainer.Operations.Where(x => x.OperationKind == OperationKind.Create).Select(x => x.ModifiedThing).ToList();
         }
