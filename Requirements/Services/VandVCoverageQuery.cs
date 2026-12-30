@@ -250,6 +250,12 @@ namespace CDP4Requirements.Services
                     .EnumerationValues.ToList() ?? new List<string>();
             }
 
+            // items refer to a gate by name, so a gate declared twice is one gate, not a second, always empty column
+            stages = stages
+                .GroupBy(Normalize, StringComparer.OrdinalIgnoreCase)
+                .Select(sameStage => sameStage.First())
+                .ToList();
+
             var used = coverages
                 .SelectMany(coverage => coverage.VandVItems)
                 .Select(item => VandVActivityQuery.EffectiveAttribute(

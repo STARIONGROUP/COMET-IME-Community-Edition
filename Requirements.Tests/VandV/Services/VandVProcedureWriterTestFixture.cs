@@ -123,6 +123,22 @@ namespace CDP4Requirements.Tests.Services
         }
 
         [Test]
+        public void VerifyThatAnItemOutsideASpecificationIsRejectedWithAnExplanation()
+        {
+            var detached = new Requirement(Guid.NewGuid(), this.assembler.Cache, this.uri) { ShortName = "VNV_2", Owner = this.domain };
+            var steps = new List<VandVProcedureStep> { new VandVProcedureStep { Action = "Power on the unit" } };
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    () => this.writer.WriteAsync(this.session.Object, this.iteration, detached, steps),
+                    Throws.InvalidOperationException.With.Message.Contains("VNV_2"));
+
+                Assert.That(this.captured, Is.Null);
+            });
+        }
+
+        [Test]
         public async Task VerifyThatNothingIsWrittenForAnEmptyProcedure()
         {
             await this.writer.WriteAsync(this.session.Object, this.iteration, this.vandVItem, new List<VandVProcedureStep>());

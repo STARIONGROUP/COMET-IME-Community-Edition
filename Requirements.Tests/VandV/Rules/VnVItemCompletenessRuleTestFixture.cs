@@ -30,6 +30,7 @@ namespace CDP4Requirements.Tests.Rules
     using System.Linq;
 
     using CDP4Requirements.Rules;
+    using CDP4Requirements.Services;
 
     using CDP4Common.CommonData;
     using CDP4Common.EngineeringModelData;
@@ -231,6 +232,37 @@ namespace CDP4Requirements.Tests.Rules
             this.SetAttribute(item, "vnv_result", "measured 28.4 kg");
 
             Assert.That(this.rule.Verify(this.iteration), Is.Empty);
+        }
+
+        [Test]
+        public void VerifyThatACancelledItemIsFlaggedUntilItIsClosedOut()
+        {
+            var item = this.AddVnVItem("VNV-1");
+            this.SetAttribute(item, "vnv_method", "Test");
+            this.SetAttribute(item, "vnv_stage", "CDR");
+            this.SetAttribute(item, "vnv_acceptance", "m <= 30 kg");
+            this.SetAttribute(item, "vnv_status", "Cancelled");
+            this.AddVerifiesRelationship(item);
+
+            var violations = this.rule.Verify(this.iteration).ToList();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(VandVCoverageQuery.RollUp(new[] { item }).Open, Is.EqualTo(1), "the roll-up counts it as outstanding");
+                Assert.That(violations, Has.Count.EqualTo(1), "so the rule must say what is outstanding");
+                Assert.That(violations.Single().Description, Does.Contain("'Cancelled' but it is not closed out"));
+            });
+
+            this.SetAttribute(item, "vnv_closed", "true");
+            this.SetAttribute(item, "vnv_result", "not run");
+            this.SetAttribute(item, "vnv_closeout_reason", "superseded by VNV-2");
+            this.SetAttribute(item, "vnv_closure", "Further V&V Required");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(VandVCoverageQuery.RollUp(new[] { item }).Open, Is.Zero);
+                Assert.That(this.rule.Verify(this.iteration), Is.Empty);
+            });
         }
 
         [Test]

@@ -349,7 +349,8 @@ Selecting a step and pressing Ctrl+E opens its item on the Procedure tab, where 
 
 A requirement counts as verified only when **every** item on it has closed out, so one open item keeps it out of the
 numerator. Close-out wins over execution status: an explicitly closed item counts as done whatever its status says.
-`Passed`, `Waived`, `Deviated` and `Not Applicable` need no further action; everything else is open.
+`Passed`, `Waived`, `Deviated` and `Not Applicable` need no further action; everything else is open. That includes
+`Cancelled`: a cancelled item stays open, and the completeness rule flags it, until it is closed out with a reason.
 
 Icons distinguish the three review states of an item: a plain checklist (no requests raised), a warning glyph (at
 least one open request), a tick (all requests closed out).
@@ -437,6 +438,7 @@ The completeness rule then enforces the ECSS discipline:
 - closed as `Partially Compliant` or `Non-Compliant` with **no closed waiver or deviation** conceding the shortfall
 - closed while a review request against it is still open
 - closed without saying whether it closes the requirement out or further V&V is required
+- `Cancelled` but not closed out
 
 ### 3.7 Stage gate review, the coverage matrix (VCRM)
 

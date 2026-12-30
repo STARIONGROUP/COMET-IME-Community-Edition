@@ -46,7 +46,7 @@ namespace CDP4Requirements.Rules
     /// traceability link cannot appear meaningfully in a VCD, and an item reported as passed without a result is not
     /// evidence of anything.
     /// </summary>
-    [BuiltInRuleMetaDataExport("STARION", "VnVItemCompleteness", "A rule that flags V&V items that are not fit to be executed or reported: no traceability link, no method, no stage gate, no acceptance criteria, or a closed status without a recorded result")]
+    [BuiltInRuleMetaDataExport("STARION", "VnVItemCompleteness", "A rule that flags V&V items that are not fit to be executed or reported: no traceability link, no method, no stage gate, no acceptance criteria, a closed status without a recorded result, or cancelled without being closed out")]
     public class VnVItemCompletenessRule : BuiltInRule
     {
         /// <summary>
@@ -106,6 +106,12 @@ namespace CDP4Requirements.Rules
                 {
                     var conclusion = isConcluded ? $"its status is '{status}'" : "it is closed out";
                     defects.Add($"{conclusion} but no result was recorded");
+                }
+
+                // the roll-up keeps counting a cancelled item as open until somebody closes it out
+                if (VandVCoverageQuery.AreSameEnumValue(status, VandVStatus.Cancelled) && !VandVCloseOut.IsClosed(item))
+                {
+                    defects.Add($"its status is '{status}' but it is not closed out");
                 }
 
                 var failedSteps = VandVProcedureWriter.QuerySteps(iteration, item)
