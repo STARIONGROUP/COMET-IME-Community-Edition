@@ -30,7 +30,9 @@ namespace CDP4Reporting.Tests.ViewModels
     using System.Collections.Generic;
     using System.IO;
     using System.IO.Compression;
+    using System.Linq;
     using System.Reactive.Concurrency;
+    using System.Reflection;
     using System.Reactive.Linq;
     using System.Text;
     using System.Threading;
@@ -629,13 +631,22 @@ namespace CDP4Reporting.Tests.ViewModels
 
             this.permissionService.Setup(x => x.CanWrite(It.IsAny<Thing>())).Returns(true);
 
+            SubmitConfirmationViewModel submitConfirmationViewModel = null;
+
             this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<SubmitConfirmationViewModel>()))
+                .Callback<IDialogViewModel>(x => submitConfirmationViewModel = (SubmitConfirmationViewModel)x)
                 .Returns(new SubmitConfirmationDialogResult(false, "", new List<Thing>()));
+
+            // the report designer previews a clone of the CurrentReport
+            var previewedReport = new XtraReport();
 
             // the text of the label in the preview, which is the current value of the parameter until it is edited
             var labelText = "3";
 
             this.submittableParameterValuesCollector.Setup(x => x.Collect(It.IsAny<XtraReport>()))
+                .Returns(new List<SubmittableParameterValue>());
+
+            this.submittableParameterValuesCollector.Setup(x => x.Collect(It.Is<XtraReport>(report => ReferenceEquals(report, previewedReport))))
                 .Returns(() => new List<SubmittableParameterValue>
                 {
                     new SubmittableParameterValue(@"Sat\m\\OPT_A", false)
@@ -669,14 +680,79 @@ namespace CDP4Reporting.Tests.ViewModels
 
             Assert.DoesNotThrowAsync(async () => await this.reportDesignerViewModel.OpenReportCommand.Execute());
 
-            await this.reportDesignerViewModel.CurrentReport.CreateDocumentAsync();
+            // the report designer raises the AfterPrint event of the CurrentReport with the previewed report as sender
+            typeof(ReportDesignerViewModel)
+                .GetMethod("CheckSubmittableParameterValues", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(this.reportDesignerViewModel, new object[] { previewedReport, EventArgs.Empty });
 
             // the user edits the label in the preview
             labelText = "1";
 
             Assert.DoesNotThrowAsync(async () => await this.reportDesignerViewModel.SubmitParameterValuesCommand.Execute());
 
-            this.dialogNavigationService.Verify(x => x.NavigateModal(It.IsAny<SubmitConfirmationViewModel>()), Times.Once);
+            Assert.That(submitConfirmationViewModel, Is.Not.Null);
+            Assert.That(submitConfirmationViewModel.SelectedParameters.Single().ComputedValue, Is.EqualTo("1"));
+        }
+
+        [Test]
+        public async Task VerifyThatAnErrorIsShownWhenCollectingTheValuesFailsOnSubmit()
+        {
+            this.iteration.DefaultOption = option_A;
+
+            this.session.Setup(x => x.QuerySelectedDomainOfExpertise(It.IsAny<Iteration>())).Returns(domainOfExpertise);
+
+            this.permissionService.Setup(x => x.CanWrite(It.IsAny<Thing>())).Returns(true);
+
+            this.submittableParameterValuesCollector.SetupSequence(x => x.Collect(It.IsAny<XtraReport>()))
+                .Returns(new List<SubmittableParameterValue>
+                {
+                    new SubmittableParameterValue(@"Sat\m\\OPT_A", false)
+                    {
+                        ControlName = "Label",
+                        Text = "1"
+                    }
+                })
+                .Throws(new InvalidOperationException("collect failed"));
+
+            var reportStream = new MemoryStream(Encoding.UTF8.GetBytes(REPORT_CODE));
+            var dataSourceStream = new MemoryStream(Encoding.UTF8.GetBytes(DATASOURCE_CODE));
+
+            using (var zipFile = ZipFile.Open(this.zipPathSave, ZipArchiveMode.Create))
+            {
+                using (var reportEntry = zipFile.CreateEntry("Report.repx").Open())
+                {
+                    reportStream.Position = 0;
+                    await reportStream.CopyToAsync(reportEntry);
+                }
+
+                using (var reportEntry = zipFile.CreateEntry("Datasource.cs").Open())
+                {
+                    dataSourceStream.Position = 0;
+                    await dataSourceStream.CopyToAsync(reportEntry);
+                }
+            }
+
+            this.openSaveFileDialogService.Setup(x =>
+                x.GetOpenFileDialog(true, true, false, It.IsAny<string>(), It.IsAny<string>(),
+                    It.IsAny<string>(), 1)).Returns(new string[] { this.zipPathSave });
+
+            Assert.DoesNotThrowAsync(async () => await this.reportDesignerViewModel.OpenReportCommand.Execute());
+
+            await this.reportDesignerViewModel.CurrentReport.CreateDocumentAsync();
+
+            Assert.DoesNotThrowAsync(async () => await this.reportDesignerViewModel.SubmitParameterValuesCommand.Execute());
+
+            this.dialogNavigationService.Verify(
+                x => x.NavigateModal(
+                    It.Is<OkDialogViewModel>(
+                        okDialog =>
+                            okDialog.Title == "Error" &&
+                            okDialog.Message.Contains("collect failed")
+                    )
+                )
+                , Times.Once);
+
+            this.dialogNavigationService.Verify(x => x.NavigateModal(It.IsAny<SubmitConfirmationViewModel>()), Times.Never);
         }
 
         private static IEnumerable<(DomainOfExpertise domain, Option option, string path, bool found, string newValue, bool isValid, bool shouldChange)> SubmitParameterValueTestCases()
