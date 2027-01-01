@@ -392,6 +392,35 @@ namespace CDP4EngineeringModel.Tests.ViewModels
         }
 
         [Test]
+        public void VerifyThatNewAndOldValueOfAnEnumerationParameterUseTheSameForm()
+        {
+            var yes = new EnumerationValueDefinition(Guid.NewGuid(), this.cache, this.uri) { Name = "Yes", ShortName = "Y" };
+            var no = new EnumerationValueDefinition(Guid.NewGuid(), this.cache, this.uri) { Name = "No", ShortName = "N" };
+            var enumerationParameterType = new EnumerationParameterType(Guid.NewGuid(), this.cache, this.uri) { Name = "YesNo", ShortName = "YesNo" };
+            enumerationParameterType.ValueDefinition.Add(yes);
+            enumerationParameterType.ValueDefinition.Add(no);
+
+            this.parameter1.ParameterType = enumerationParameterType;
+
+            var viewmodel = new PublicationBrowserViewModel(this.iteration, this.session.Object, this.thingDialogNavigationService.Object, this.panelNavigationService.Object, null, null);
+
+            this.parameter1.ValueSet.First().Published = new ValueArray<string>(new List<string>() { "Y" },
+                this.parameter1.ValueSet.First());
+
+            this.parameter1.ValueSet.First().ValueSwitch = ParameterSwitchKind.MANUAL;
+
+            this.parameter1.ValueSet.First().Manual = new ValueArray<string>(new List<string>() { "N" },
+                this.parameter1.ValueSet.First());
+
+            this.messageBus.SendObjectChangeEvent(this.parameter1.ValueSet[0], EventKind.Updated);
+
+            var row = (PublicationParameterOrOverrideRowViewModel)viewmodel.Domains[0].ContainedRows.Single();
+
+            Assert.That(row.Value, Is.EqualTo("No"));
+            Assert.That(row.Published, Is.EqualTo("Yes"));
+        }
+
+        [Test]
         public void VerifyThatActiveDomainIsDisplayed()
         {
             var testDomain = new DomainOfExpertise(Guid.NewGuid(), null, this.uri) { Name = "domain" };
