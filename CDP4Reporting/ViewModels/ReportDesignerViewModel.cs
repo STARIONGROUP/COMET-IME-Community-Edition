@@ -156,6 +156,11 @@ namespace CDP4Reporting.ViewModels
         private IEnumerable<SubmittableParameterValue> submittableParameterValues;
 
         /// <summary>
+        /// The <see cref="XtraReport"/> that is shown in the report preview, which is a clone of the <see cref="CurrentReport"/>
+        /// </summary>
+        private XtraReport previewedReport;
+
+        /// <summary>
         /// Backing field for <see cref="Errors" />
         /// </summary>
         private string errors;
@@ -392,6 +397,9 @@ namespace CDP4Reporting.ViewModels
                         this.CurrentReport.AfterPrint -= this.CheckSubmittableParameterValues;
                         this.CurrentReport.DataSourceDemanded -= this.CheckDynamicTables;
                     }
+
+                    this.previewedReport = null;
+                    this.CanSubmitParameterValues = false;
                 });
 
             this.Disposables.Add(
@@ -835,9 +843,9 @@ namespace CDP4Reporting.ViewModels
         /// </param>
         private void CheckSubmittableParameterValues(object sender, EventArgs e)
         {
-            var report = sender as XtraReport;
+            this.previewedReport = sender as XtraReport;
 
-            this.submittableParameterValues = this.submittableParameterValuesCollector.Collect(report);
+            this.submittableParameterValues = this.submittableParameterValuesCollector.Collect(this.previewedReport);
 
             this.CanSubmitParameterValues = this.submittableParameterValues.Any();
         }
@@ -850,6 +858,21 @@ namespace CDP4Reporting.ViewModels
         {
             if (!(this.ReportScriptHandler.CurrentDataCollector is IOptionDependentDataCollector optionDependentDataCollector))
             {
+                return;
+            }
+
+            try
+            {
+                // collect again, so values edited in the preview are submitted
+                this.submittableParameterValues = this.submittableParameterValuesCollector.Collect(this.previewedReport);
+            }
+            catch (Exception ex)
+            {
+                this.logger.Error(ex, "Error while trying to collect the parameter values from the report");
+
+                var okDialogViewModel = new OkDialogViewModel("Error", $"Error while trying to collect the parameter values from the report:\n\n{ex.Message}");
+                this.DialogNavigationService.NavigateModal(okDialogViewModel);
+
                 return;
             }
 

@@ -25,10 +25,12 @@
 
 namespace CDP4Reporting.SubmittableParameterValues
 {
+    using System;
     using System.Collections.Generic;
     using System.ComponentModel.Composition;
     using System.Diagnostics.CodeAnalysis;
     using System.Linq;
+    using System.Runtime.CompilerServices;
 
     using DevExpress.XtraPrinting;
     using DevExpress.XtraReports.UI;
@@ -43,6 +45,11 @@ namespace CDP4Reporting.SubmittableParameterValues
     public class SubmittableParameterValuesCollector : ISubmittableParameterValuesCollector
     {
         /// <summary>
+        /// The texts of the <see cref="VisualBrick"/>s when they were collected for the first time, which is before they can be edited in the report preview
+        /// </summary>
+        private readonly ConditionalWeakTable<VisualBrick, string> originalTexts = new ConditionalWeakTable<VisualBrick, string>();
+
+        /// <summary>
         /// Collect <see cref="SubmittableParameterValue"/>s from an <see cref="XtraReport"/>
         /// </summary>
         /// <param name="report">
@@ -51,9 +58,16 @@ namespace CDP4Reporting.SubmittableParameterValues
         /// <returns>
         /// An <see cref="IEnumerable{SubmittableParameterValue}"/> that contains all the collected <see cref="SubmittableParameterValue"/>s.
         /// </returns>
+        /// <remarks>
+        /// When more than one control has the same path, an edited control is preferred over unedited ones.
+        /// </remarks>
+        /// <exception cref="InvalidOperationException">
+        /// When more than one control with the same path is edited with different values
+        /// </exception>
         public IEnumerable<SubmittableParameterValue> Collect(XtraReport report)
         {
             var submittableParameterValues = new List<SubmittableParameterValue>();
+            var editedSubmittableParameterValues = new HashSet<SubmittableParameterValue>();
 
             foreach (Page p in report.Pages)
             {
@@ -94,10 +108,29 @@ namespace CDP4Reporting.SubmittableParameterValues
                             && x.IsExactOptionPath == isExactOptionPath);
 
 
+                    var isEdited = visualBrick.Text != this.originalTexts.GetValue(visualBrick, x => x.Text);
+
                     if (submittableParameterValue == null)
                     {
                         submittableParameterValue = new SubmittableParameterValue(path, isExactOptionPath);
                         submittableParameterValues.Add(submittableParameterValue);
+                    }
+                    else if (editedSubmittableParameterValues.Contains(submittableParameterValue))
+                    {
+                        if (!isEdited)
+                        {
+                            continue;
+                        }
+
+                        if (submittableParameterValue.Text != visualBrick.Text)
+                        {
+                            throw new InvalidOperationException($"The value of {path} is edited with different values: {submittableParameterValue.Text} and {visualBrick.Text}");
+                        }
+                    }
+
+                    if (isEdited)
+                    {
+                        editedSubmittableParameterValues.Add(submittableParameterValue);
                     }
 
                     submittableParameterValue.ControlName = control.Name;
