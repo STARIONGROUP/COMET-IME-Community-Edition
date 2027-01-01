@@ -356,16 +356,12 @@ namespace CDP4EngineeringModel.ViewModels
             }
             else
             {
-                this.Value = this.GetStringDisplayFromValueSet(valueSet.ActualValue, true);
+                this.Value = this.GetNameDisplayFromValueSet(valueSet.ActualValue);
                 this.Formula = this.GetStringDisplayFromValueSet(valueSet.Formula, false);
-                this.Computed = this.GetObjectDisplayFromValueSet(valueSet.Computed) is EnumerationValueDefinition enumerationValueDefinition
-                    ? enumerationValueDefinition.Name
-                    : this.GetStringDisplayFromValueSet(valueSet.Computed, true);
+                this.Computed = this.GetNameDisplayFromValueSet(valueSet.Computed);
                 this.Manual = this.GetObjectDisplayFromValueSet(valueSet.Manual);
                 this.Reference = this.GetObjectDisplayFromValueSet(valueSet.Reference);
-                this.Published = this.GetObjectDisplayFromValueSet(valueSet.Published) is EnumerationValueDefinition publishedEnumerationValueDefinition
-                    ? publishedEnumerationValueDefinition.Name
-                    : this.GetStringDisplayFromValueSet(valueSet.Published, true);
+                this.Published = this.GetNameDisplayFromValueSet(valueSet.Published);
 
                 this.Switch = valueSet.ValueSwitch;
                 this.State = valueSet.ActualState == null ? "-" : valueSet.ActualState.ShortName;
@@ -419,6 +415,24 @@ namespace CDP4EngineeringModel.ViewModels
             }
 
             return ObjectValueValidator.DefaultValue;
+        }
+
+        /// <summary>
+        /// Returns a value from a valueset that is usefull to display in the UI, with the names of the <see cref="EnumerationValueDefinition"/>s
+        /// </summary>
+        /// <param name="valueArray">The <see cref="ValueArray{string}"/></param>
+        /// <returns>ValueSet value as a string, corresponding to the correct <see cref="ParameterType"/></returns>
+        private string GetNameDisplayFromValueSet(ValueArray<string> valueArray)
+        {
+            switch (this.GetObjectDisplayFromValueSet(valueArray))
+            {
+                case EnumerationValueDefinition enumerationValueDefinition:
+                    return enumerationValueDefinition.Name;
+                case IEnumerable<EnumerationValueDefinition> enumerationValueDefinitions when enumerationValueDefinitions.Any():
+                    return string.Join(" | ", enumerationValueDefinitions.Select(x => x.Name));
+                default:
+                    return this.GetStringDisplayFromValueSet(valueArray, true);
+            }
         }
 
         /// <summary>

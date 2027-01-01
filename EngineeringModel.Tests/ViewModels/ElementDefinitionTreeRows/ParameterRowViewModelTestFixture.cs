@@ -469,11 +469,73 @@ namespace CDP4EngineeringModel.Tests.ViewModels.ElementDefinitionTreeRows
                 .Callback<OperationContainer>(x => writtenValueSet = (CDP4Common.DTO.ParameterValueSet)x.Operations.Single().ModifiedThing)
                 .Returns(Task.CompletedTask);
 
-            row.Manual = new ReactiveList<EnumerationValueDefinition> { no };
+            row.Manual = no;
             row.CreateCloneAndWrite(row.Manual, "Manual");
 
             Assert.That(writtenValueSet.Manual[0], Is.EqualTo("N"));
             Assert.That(writtenValueSet.Computed[0], Is.EqualTo("Y"));
+        }
+
+        [Test]
+        public void VerifyThatComputedAndPublishedOfAnEnumerationParameterShowTheNames()
+        {
+            var row = this.CreateEnumerationParameterRow(false, "Y", "N");
+
+            Assert.That(row.Computed, Is.EqualTo("Yes"));
+            Assert.That(row.Published, Is.EqualTo("No"));
+        }
+
+        [Test]
+        public void VerifyThatComputedAndPublishedOfAMultiSelectEnumerationParameterShowTheNames()
+        {
+            var row = this.CreateEnumerationParameterRow(true, "Y | N", "Y | N");
+
+            Assert.That(row.Computed, Is.EqualTo("Yes | No"));
+            Assert.That(row.Published, Is.EqualTo("Yes | No"));
+        }
+
+        [TestCase("-")]
+        [TestCase("X")]
+        public void VerifyThatComputedAndPublishedOfAnEnumerationParameterShowValuesThatDoNotResolveAsStored(string value)
+        {
+            var row = this.CreateEnumerationParameterRow(false, value, value);
+
+            Assert.That(row.Computed, Is.EqualTo(value));
+            Assert.That(row.Published, Is.EqualTo(value));
+        }
+
+        /// <summary>
+        /// Creates a <see cref="ParameterRowViewModel"/> for a parameter of an <see cref="EnumerationParameterType"/> with the values Yes (Y) and No (N)
+        /// </summary>
+        /// <param name="allowMultiSelect">States whether the <see cref="EnumerationParameterType"/> allows multiple values</param>
+        /// <param name="computed">The stored Computed value</param>
+        /// <param name="published">The stored Published value</param>
+        /// <returns>The <see cref="ParameterRowViewModel"/></returns>
+        private ParameterRowViewModel CreateEnumerationParameterRow(bool allowMultiSelect, string computed, string published)
+        {
+            var yes = new EnumerationValueDefinition(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "Yes", ShortName = "Y" };
+            var no = new EnumerationValueDefinition(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "No", ShortName = "N" };
+            var enumerationParameterType = new EnumerationParameterType(Guid.NewGuid(), this.assembler.Cache, this.uri) { Name = "YesNo", ShortName = "YesNo", AllowMultiSelect = allowMultiSelect };
+            enumerationParameterType.ValueDefinition.Add(yes);
+            enumerationParameterType.ValueDefinition.Add(no);
+
+            this.parameter.ParameterType = enumerationParameterType;
+            this.parameter.IsOptionDependent = false;
+            this.parameter.StateDependence = null;
+
+            var valueSet = new ParameterValueSet(Guid.NewGuid(), this.assembler.Cache, this.uri)
+            {
+                Computed = new ValueArray<string>(new List<string> { computed }),
+                Manual = new ValueArray<string>(new List<string> { "-" }),
+                Reference = new ValueArray<string>(new List<string> { "-" }),
+                Formula = new ValueArray<string>(new List<string> { "-" }),
+                Published = new ValueArray<string>(new List<string> { published }),
+                ValueSwitch = ParameterSwitchKind.COMPUTED
+            };
+
+            this.parameter.ValueSet.Add(valueSet);
+
+            return new ParameterRowViewModel(this.parameter, this.session.Object, null, false);
         }
 
         [Test]
