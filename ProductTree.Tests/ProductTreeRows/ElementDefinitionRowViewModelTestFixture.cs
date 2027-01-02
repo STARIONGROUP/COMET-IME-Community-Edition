@@ -457,6 +457,47 @@ namespace ProductTree.Tests.ProductTreeRows
         }
 
         [Test]
+        [TestCaseSource(typeof(MessageBusContainerCases), "GetCases")]
+        public void VerifyThatAUsageMovedOutDoesNotReappear(IViewModelBase<Thing> container, string scenario)
+        {
+            var revisionProperty = typeof(Thing).GetProperty("RevisionNumber");
+            var newContainer = new ElementDefinition(Guid.NewGuid(), this.cache, this.uri) { Owner = this.domain };
+            this.iteration.Element.Add(newContainer);
+
+            foreach (var isExcluded in new[] { true, false })
+            {
+                this.elementUsage.ExcludeOption.Clear();
+
+                if (isExcluded)
+                {
+                    this.elementUsage.ExcludeOption.Add(this.option);
+                }
+
+                var row = new ElementDefinitionRowViewModel(this.elementDef, this.option, this.session.Object, container);
+                Assert.That(row.ContainedRows.Any(x => x.Thing == this.elementUsage), Is.EqualTo(!isExcluded), scenario);
+
+                // move the usage to another definition and include it in the option
+                this.elementDef.ContainedElement.Remove(this.elementUsage);
+                newContainer.ContainedElement.Add(this.elementUsage);
+                this.elementUsage.ExcludeOption.Clear();
+                revisionProperty.SetValue(this.elementUsage, this.elementUsage.RevisionNumber + 10);
+                revisionProperty.SetValue(this.elementDef, this.elementUsage.RevisionNumber);
+                this.messageBus.SendObjectChangeEvent(this.elementDef, EventKind.Updated);
+                this.messageBus.SendObjectChangeEvent(this.elementUsage, EventKind.Updated);
+
+                // a later edit of the usage
+                revisionProperty.SetValue(this.elementUsage, this.elementUsage.RevisionNumber + 10);
+                this.messageBus.SendObjectChangeEvent(this.elementUsage, EventKind.Updated);
+
+                Assert.That(row.ContainedRows.Any(x => x.Thing == this.elementUsage), Is.False, $"{scenario}, excluded before the move: {isExcluded}");
+
+                row.Dispose();
+                newContainer.ContainedElement.Remove(this.elementUsage);
+                this.elementDef.ContainedElement.Add(this.elementUsage);
+            }
+        }
+
+        [Test]
         public void VerifyThatDragOverElementUsageSetsMoveEffect()
         {
             this.permissionService.Setup(x => x.CanWrite(It.IsAny<ClassKind>(), It.IsAny<Thing>())).Returns(true);
@@ -469,6 +510,10 @@ namespace ProductTree.Tests.ProductTreeRows
             vm.DragOver(dropinfo.Object);
 
             Assert.AreEqual(DragDropEffects.Move, dropinfo.Object.Effects);
+
+            dropinfo.Setup(x => x.KeyStates).Returns(DragDropKeyStates.LeftMouseButton | DragDropKeyStates.ControlKey);
+            vm.DragOver(dropinfo.Object);
+            Assert.AreEqual(DragDropEffects.Copy, dropinfo.Object.Effects);
         }
 
         [Test]
@@ -483,7 +528,30 @@ namespace ProductTree.Tests.ProductTreeRows
 
             await vm.Drop(dropinfo.Object);
 
-            this.thingCreator.Verify(x => x.MoveElementUsage(this.elementUsage2, this.elementDef, this.session.Object));
+            this.thingCreator.Verify(x => x.MoveElementUsage(this.elementUsage2, this.elementDef, this.session.Object, null), Times.Once);
+
+            var otherOption = new Option(Guid.NewGuid(), this.cache, this.uri);
+            this.iteration.Option.Add(otherOption);
+            this.elementUsage2.ExcludeOption.Add(this.option);
+
+            var productTree = new ProductTreeViewModel(this.option, this.session.Object, null, null, null, null);
+            var rowInProductTree = new ElementDefinitionRowViewModel(this.elementDef, this.option, this.session.Object, productTree);
+
+            await rowInProductTree.Drop(dropinfo.Object);
+            this.thingCreator.Verify(x => x.MoveElementUsage(this.elementUsage2, this.elementDef, this.session.Object, It.Is<IEnumerable<Option>>(options => options != null && !options.Any())), Times.Once);
+
+            productTree.DropElementDefinitionToAllOptions = false;
+            await rowInProductTree.Drop(dropinfo.Object);
+            this.thingCreator.Verify(x => x.MoveElementUsage(this.elementUsage2, this.elementDef, this.session.Object, It.Is<IEnumerable<Option>>(options => options != null && !options.Any())), Times.Exactly(2));
+
+            dropinfo.Setup(x => x.Effects).Returns(DragDropEffects.Copy);
+            await rowInProductTree.Drop(dropinfo.Object);
+            this.thingCreator.Verify(x => x.CopyElementUsage(this.elementUsage2, this.elementDef, this.domain, this.session.Object, It.Is<IEnumerable<Option>>(options => options != null && options.SequenceEqual(new[] { otherOption }))), Times.Once);
+
+            dropinfo.Setup(x => x.Effects).Returns(DragDropEffects.None);
+            await rowInProductTree.Drop(dropinfo.Object);
+            this.thingCreator.Verify(x => x.MoveElementUsage(It.IsAny<ElementUsage>(), It.IsAny<ElementDefinition>(), It.IsAny<ISession>(), It.IsAny<IEnumerable<Option>>()), Times.Exactly(3));
+            this.thingCreator.Verify(x => x.CopyElementUsage(It.IsAny<ElementUsage>(), It.IsAny<ElementDefinition>(), It.IsAny<DomainOfExpertise>(), It.IsAny<ISession>(), It.IsAny<IEnumerable<Option>>()), Times.Once);
         }
     }
 

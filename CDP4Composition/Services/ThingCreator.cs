@@ -307,7 +307,26 @@ namespace CDP4Composition.Services
         /// <param name="session">
         /// The <see cref="ISession"/> in which the move is performed.
         /// </param>
-        public async Task MoveElementUsage(ElementUsage elementUsage, ElementDefinition targetElementDefinition, ISession session)
+        public Task MoveElementUsage(ElementUsage elementUsage, ElementDefinition targetElementDefinition, ISession session) =>
+            this.MoveElementUsage(elementUsage, targetElementDefinition, session, null);
+
+        /// <summary>
+        /// Moves an existing <see cref="ElementUsage"/> into another <see cref="ElementDefinition"/> and sets the <see cref="Option"/>s it is excluded from.
+        /// </summary>
+        /// <param name="elementUsage">
+        /// The <see cref="ElementUsage"/> that is to be moved.
+        /// </param>
+        /// <param name="targetElementDefinition">
+        /// The <see cref="ElementDefinition"/> that becomes the new container of the <see cref="ElementUsage"/>.
+        /// </param>
+        /// <param name="session">
+        /// The <see cref="ISession"/> in which the move is performed.
+        /// </param>
+        /// <param name="excludedOptions">
+        /// The <see cref="Option"/>s the moved <see cref="ElementUsage"/> is excluded from, or <c>null</c> to keep its current exclusions.
+        /// </param>
+        /// <exception cref="ArgumentNullException">When <paramref name="elementUsage"/>, <paramref name="targetElementDefinition"/> or <paramref name="session"/> is <c>null</c>.</exception>
+        public async Task MoveElementUsage(ElementUsage elementUsage, ElementDefinition targetElementDefinition, ISession session, IEnumerable<Option> excludedOptions)
         {
             if (elementUsage == null)
             {
@@ -329,11 +348,21 @@ namespace CDP4Composition.Services
             var transaction = new ThingTransaction(transactionContext);
 
             var usageClone = elementUsage.Clone(false);
+
+            if (excludedOptions != null)
+            {
+                usageClone.ExcludeOption = excludedOptions.ToList();
+            }
+
             transaction.CreateOrUpdate(usageClone);
 
-            var elementDefinitionClone = targetElementDefinition.Clone(false);
-            elementDefinitionClone.ContainedElement.Add(usageClone);
-            transaction.CreateOrUpdate(elementDefinitionClone);
+            // when the usage stays in its container only its excluded options change
+            if (elementUsage.Container != targetElementDefinition)
+            {
+                var elementDefinitionClone = targetElementDefinition.Clone(false);
+                elementDefinitionClone.ContainedElement.Add(usageClone);
+                transaction.CreateOrUpdate(elementDefinitionClone);
+            }
 
             try
             {
@@ -342,6 +371,80 @@ namespace CDP4Composition.Services
             catch (Exception ex)
             {
                 logger.Error(ex, "The ElementUsage could not be moved");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Creates a copy of an existing <see cref="ElementUsage"/> in an <see cref="ElementDefinition"/>, including its aliases, definitions and
+        /// hyperlinks but without its contained <see cref="ParameterOverride"/>s.
+        /// </summary>
+        /// <param name="elementUsage">
+        /// The <see cref="ElementUsage"/> that is to be copied.
+        /// </param>
+        /// <param name="targetElementDefinition">
+        /// The <see cref="ElementDefinition"/> that contains the copy.
+        /// </param>
+        /// <param name="owner">
+        /// The <see cref="DomainOfExpertise"/> that owns the copy.
+        /// </param>
+        /// <param name="session">
+        /// The <see cref="ISession"/> in which the copy is created.
+        /// </param>
+        /// <param name="excludedOptions">
+        /// The <see cref="Option"/>s the copy is excluded from, or <c>null</c> to take over the exclusions of <paramref name="elementUsage"/>.
+        /// </param>
+        /// <exception cref="ArgumentNullException">When <paramref name="elementUsage"/>, <paramref name="targetElementDefinition"/>, <paramref name="owner"/> or <paramref name="session"/> is <c>null</c>.</exception>
+        public async Task CopyElementUsage(ElementUsage elementUsage, ElementDefinition targetElementDefinition, DomainOfExpertise owner, ISession session, IEnumerable<Option> excludedOptions)
+        {
+            if (elementUsage == null)
+            {
+                throw new ArgumentNullException(nameof(elementUsage), "The elementUsage must not be null");
+            }
+
+            if (targetElementDefinition == null)
+            {
+                throw new ArgumentNullException(nameof(targetElementDefinition), "The targetElementDefinition must not be null");
+            }
+
+            if (owner == null)
+            {
+                throw new ArgumentNullException(nameof(owner), "The owner must not be null");
+            }
+
+            if (session == null)
+            {
+                throw new ArgumentNullException(nameof(session), "The session may not be null");
+            }
+
+            var copy = new ElementUsage
+            {
+                Name = GetUniqueValue(elementUsage.Name, targetElementDefinition.ContainedElement.Select(x => x.Name)),
+                ShortName = GetUniqueValue(elementUsage.ShortName, targetElementDefinition.ContainedElement.Select(x => x.ShortName)),
+                Owner = owner,
+                ElementDefinition = elementUsage.ElementDefinition,
+                InterfaceEnd = elementUsage.InterfaceEnd
+            };
+
+            copy.Category.AddRange(elementUsage.Category);
+            copy.ExcludeOption.AddRange(excludedOptions ?? elementUsage.ExcludeOption);
+            copy.Alias.AddRange(elementUsage.Alias.Select(x => x.Clone(true)));
+            copy.Definition.AddRange(elementUsage.Definition.Select(x => x.Clone(true)));
+            copy.HyperLink.AddRange(elementUsage.HyperLink.Select(x => x.Clone(true)));
+
+            var clone = targetElementDefinition.Clone(false);
+            clone.ContainedElement.Add(copy);
+
+            var transaction = new ThingTransaction(TransactionContextResolver.ResolveContext(targetElementDefinition), clone);
+            transaction.CopyDeep(copy);
+
+            try
+            {
+                await session.Write(transaction.FinalizeTransaction());
+            }
+            catch (Exception ex)
+            {
+                logger.Error(ex, "The ElementUsage could not be copied");
                 throw;
             }
         }
@@ -396,6 +499,21 @@ namespace CDP4Composition.Services
                        .Any(
                            x => x is BinaryRelationship relationship
                                 && (relationship.Source.Iid == parameter.Iid));
+        }
+
+        /// <summary>
+        /// Gets a value, such as a name or short-name, that none of <paramref name="takenValues"/> uses yet.
+        /// </summary>
+        /// <param name="value">The preferred value.</param>
+        /// <param name="takenValues">The values already in use.</param>
+        /// <returns><paramref name="value"/> when it is free, otherwise <paramref name="value"/> followed by the lowest free <c>_n</c> suffix.</returns>
+        private static string GetUniqueValue(string value, IEnumerable<string> takenValues)
+        {
+            var taken = takenValues.ToHashSet();
+
+            return taken.Contains(value)
+                ? Enumerable.Range(1, int.MaxValue).Select(index => $"{value}_{index}").First(candidate => !taken.Contains(candidate))
+                : value;
         }
     }
 }

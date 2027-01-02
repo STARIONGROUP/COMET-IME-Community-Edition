@@ -247,7 +247,100 @@ namespace CDP4EngineeringModel.Tests.Utilities
             await this.thingCreator.MoveElementUsage(elementUsage, targetDefinition, this.session.Object);
 
             this.session.Verify(x => x.Write(It.IsAny<OperationContainer>()));
+
+            var keptOption = new Option(Guid.NewGuid(), this.cache, null);
+            var newOption = new Option(Guid.NewGuid(), this.cache, null);
+            elementUsage.ExcludeOption.Add(keptOption);
+            OperationContainer writtenContainer = null;
+            this.session.Setup(x => x.Write(It.IsAny<OperationContainer>())).Callback<OperationContainer>(x => writtenContainer = x).Returns(Task.CompletedTask);
+
+            await this.thingCreator.MoveElementUsage(elementUsage, targetDefinition, this.session.Object, null);
+            Assert.That(WrittenUsage(writtenContainer).ExcludeOption, Is.EquivalentTo(new[] { keptOption.Iid }));
+
+            await this.thingCreator.MoveElementUsage(elementUsage, targetDefinition, this.session.Object, new[] { newOption });
+            Assert.That(WrittenUsage(writtenContainer).ExcludeOption, Is.EquivalentTo(new[] { newOption.Iid }));
+            Assert.That(elementUsage.ExcludeOption, Is.EquivalentTo(new[] { keptOption }));
+
+            // a move within the same container only updates the usage
+            await this.thingCreator.MoveElementUsage(elementUsage, (ElementDefinition)elementUsage.Container, this.session.Object, new Option[0]);
+            Assert.That(WrittenUsage(writtenContainer).ExcludeOption, Is.Empty);
+            Assert.That(writtenContainer.Operations.Count(), Is.EqualTo(1));
         }
+
+        [Test]
+        public async Task VerifyCopyElementUsage()
+        {
+            var elementUsage = this.SetupElementUsageToRelocate(out var targetDefinition);
+            var category = new Category(Guid.NewGuid(), this.cache, null);
+            var keptOption = new Option(Guid.NewGuid(), this.cache, null);
+            var newOption = new Option(Guid.NewGuid(), this.cache, null);
+            var copyOwner = new DomainOfExpertise(Guid.NewGuid(), this.cache, null);
+            elementUsage.Category.Add(category);
+            elementUsage.ExcludeOption.Add(keptOption);
+            elementUsage.InterfaceEnd = InterfaceEndKind.INPUT;
+            var alias = new Alias(Guid.NewGuid(), this.cache, null) { Content = "alias" };
+            var hyperLink = new HyperLink(Guid.NewGuid(), this.cache, null) { Content = "link" };
+            var definition = new Definition(Guid.NewGuid(), this.cache, null) { Content = "definition" };
+            var citation = new Citation(Guid.NewGuid(), this.cache, null) { ShortName = "citation", Source = new ReferenceSource(Guid.NewGuid(), this.cache, null) };
+            definition.Citation.Add(citation);
+            elementUsage.Alias.Add(alias);
+            elementUsage.HyperLink.Add(hyperLink);
+            elementUsage.Definition.Add(definition);
+
+            OperationContainer writtenContainer = null;
+            this.session.Setup(x => x.Write(It.IsAny<OperationContainer>())).Callback<OperationContainer>(x => writtenContainer = x).Returns(Task.CompletedTask);
+
+            await this.thingCreator.CopyElementUsage(elementUsage, targetDefinition, copyOwner, this.session.Object, null);
+
+            var copy = WrittenUsage(writtenContainer);
+            var container = writtenContainer.Operations.Select(x => x.ModifiedThing).OfType<CDP4Common.DTO.ElementDefinition>().Single();
+
+            Assert.That(copy.Iid, Is.Not.EqualTo(elementUsage.Iid));
+            Assert.That(copy.Name, Is.EqualTo(elementUsage.Name));
+            Assert.That(copy.ShortName, Is.EqualTo(elementUsage.ShortName));
+            Assert.That(copy.Owner, Is.EqualTo(copyOwner.Iid));
+            Assert.That(copy.ElementDefinition, Is.EqualTo(elementUsage.ElementDefinition.Iid));
+            Assert.That(copy.InterfaceEnd, Is.EqualTo(InterfaceEndKind.INPUT));
+            Assert.That(copy.Category, Is.EquivalentTo(new[] { category.Iid }));
+            Assert.That(copy.ExcludeOption, Is.EquivalentTo(new[] { keptOption.Iid }));
+            Assert.That(copy.ParameterOverride, Is.Empty);
+
+            var writtenThings = writtenContainer.Operations.Select(x => x.ModifiedThing).ToList();
+            var aliasCopy = writtenThings.OfType<CDP4Common.DTO.Alias>().Single();
+            var hyperLinkCopy = writtenThings.OfType<CDP4Common.DTO.HyperLink>().Single();
+            var definitionCopy = writtenThings.OfType<CDP4Common.DTO.Definition>().Single();
+            var citationCopy = writtenThings.OfType<CDP4Common.DTO.Citation>().Single();
+            Assert.That(copy.Alias, Is.EquivalentTo(new[] { aliasCopy.Iid }));
+            Assert.That(copy.HyperLink, Is.EquivalentTo(new[] { hyperLinkCopy.Iid }));
+            Assert.That(copy.Definition, Is.EquivalentTo(new[] { definitionCopy.Iid }));
+            Assert.That(definitionCopy.Citation, Is.EquivalentTo(new[] { citationCopy.Iid }));
+            Assert.That(new[] { aliasCopy.Content, hyperLinkCopy.Content, definitionCopy.Content, citationCopy.ShortName }, Is.EqualTo(new[] { "alias", "link", "definition", "citation" }));
+            Assert.That(new[] { aliasCopy.Iid, hyperLinkCopy.Iid, definitionCopy.Iid, citationCopy.Iid }, Has.None.AnyOf(alias.Iid, hyperLink.Iid, definition.Iid, citation.Iid));
+            Assert.That(elementUsage.Definition, Is.EquivalentTo(new[] { definition }));
+            Assert.That(container.Iid, Is.EqualTo(targetDefinition.Iid));
+            Assert.That(container.ContainedElement, Does.Contain(copy.Iid));
+
+            await this.thingCreator.CopyElementUsage(elementUsage, targetDefinition, copyOwner, this.session.Object, new[] { newOption });
+            Assert.That(WrittenUsage(writtenContainer).ExcludeOption, Is.EquivalentTo(new[] { newOption.Iid }));
+
+            var sourceDefinition = (ElementDefinition)elementUsage.Container;
+            sourceDefinition.ContainedElement.Add(new ElementUsage(Guid.NewGuid(), this.cache, null) { ShortName = "usage_1" });
+            await this.thingCreator.CopyElementUsage(elementUsage, sourceDefinition, copyOwner, this.session.Object, null);
+            Assert.That(WrittenUsage(writtenContainer).ShortName, Is.EqualTo("usage_2"));
+            Assert.That(WrittenUsage(writtenContainer).Name, Is.EqualTo("usage_1"));
+
+            await this.thingCreator.CopyElementUsage(elementUsage, targetDefinition, copyOwner, this.session.Object, null);
+            Assert.That(WrittenUsage(writtenContainer).Name, Is.EqualTo("usage"));
+
+            Assert.ThrowsAsync<ArgumentNullException>(async () => await this.thingCreator.CopyElementUsage(null, targetDefinition, copyOwner, this.session.Object, null));
+            Assert.ThrowsAsync<ArgumentNullException>(async () => await this.thingCreator.CopyElementUsage(elementUsage, null, copyOwner, this.session.Object, null));
+            Assert.ThrowsAsync<ArgumentNullException>(async () => await this.thingCreator.CopyElementUsage(elementUsage, targetDefinition, null, this.session.Object, null));
+            Assert.ThrowsAsync<ArgumentNullException>(async () => await this.thingCreator.CopyElementUsage(elementUsage, targetDefinition, copyOwner, null, null));
+            Assert.ThrowsAsync<Exception>(async () => await this.thingCreator.CopyElementUsage(elementUsage, targetDefinition, copyOwner, this.sessionThatThrowsException.Object, null));
+        }
+
+        private static CDP4Common.DTO.ElementUsage WrittenUsage(OperationContainer operationContainer) =>
+            operationContainer.Operations.Select(x => x.ModifiedThing).OfType<CDP4Common.DTO.ElementUsage>().Single();
 
         [Test]
         public void VerifyThatArgumentNullExceptionsAreThrownOnMoveElementUsage()
