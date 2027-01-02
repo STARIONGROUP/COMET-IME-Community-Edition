@@ -643,6 +643,85 @@ namespace CDP4Reporting.Tests.ViewModels
         }
 
         [Test]
+        public async Task VerifyThatSubmitParameterValuesOffersTheSwitchToComputedOption()
+        {
+            this.iteration.DefaultOption = option_A;
+
+            this.session.Setup(x => x.QuerySelectedDomainOfExpertise(It.IsAny<Iteration>())).Returns(domainOfExpertise);
+
+            this.permissionService.Setup(x => x.CanWrite(It.IsAny<Thing>())).Returns(true);
+
+            SubmitConfirmationViewModel submitConfirmationViewModel = null;
+
+            this.dialogNavigationService.Setup(x => x.NavigateModal(It.IsAny<SubmitConfirmationViewModel>()))
+                .Callback<IDialogViewModel>(x => submitConfirmationViewModel = (SubmitConfirmationViewModel)x)
+                .Returns(new SubmitConfirmationDialogResult(false, "", new List<Thing>()));
+
+            await this.OpenTestReportProject();
+
+            await this.CollectSubmittableParameterValue("1");
+
+            await this.reportDesignerViewModel.SubmitParameterValuesCommand.Execute();
+
+            Assert.That(submitConfirmationViewModel, Is.Not.Null);
+
+            var row = submitConfirmationViewModel.ParameterOrOverrideSubmitParameterRowViewModels[0];
+
+            Assert.That(row.Switch, Is.EqualTo(ParameterSwitchKind.MANUAL.ToString()));
+
+            submitConfirmationViewModel.AreAllSwitchedToComputed = true;
+
+            Assert.That(row.Switch, Is.EqualTo(ParameterSwitchKind.COMPUTED.ToString()));
+
+            await submitConfirmationViewModel.OkCommand.Execute();
+
+            Assert.That(((ParameterValueSetBase)row.Thing).ValueSwitch, Is.EqualTo(ParameterSwitchKind.COMPUTED));
+        }
+
+        private async Task OpenTestReportProject()
+        {
+            var reportStream = new MemoryStream(Encoding.UTF8.GetBytes(REPORT_CODE));
+            var dataSourceStream = new MemoryStream(Encoding.UTF8.GetBytes(DATASOURCE_CODE));
+
+            using (var zipFile = ZipFile.Open(this.zipPathSave, ZipArchiveMode.Create))
+            {
+                using (var reportEntry = zipFile.CreateEntry("Report.repx").Open())
+                {
+                    reportStream.Position = 0;
+                    await reportStream.CopyToAsync(reportEntry);
+                }
+
+                using (var dataSourceEntry = zipFile.CreateEntry("Datasource.cs").Open())
+                {
+                    dataSourceStream.Position = 0;
+                    await dataSourceStream.CopyToAsync(dataSourceEntry);
+                }
+            }
+
+            this.openSaveFileDialogService.Setup(x =>
+                x.GetOpenFileDialog(true, true, false, It.IsAny<string>(), It.IsAny<string>(),
+                    It.IsAny<string>(), 1)).Returns(new string[] { this.zipPathSave });
+
+            await this.reportDesignerViewModel.OpenReportCommand.Execute();
+        }
+
+        private async Task CollectSubmittableParameterValue(string value)
+        {
+            var submittableParameterValues = new List<SubmittableParameterValue>
+            {
+                new SubmittableParameterValue(@"Sat\m\\OPT_A", false)
+                {
+                    ControlName = "Label",
+                    Text = value
+                }
+            };
+
+            this.submittableParameterValuesCollector.Setup(x => x.Collect(It.IsAny<XtraReport>())).Returns(submittableParameterValues);
+
+            await this.reportDesignerViewModel.CurrentReport.CreateDocumentAsync();
+        }
+
+        [Test]
         public void VerifyThatExportCommandWorksWithoutSavingFile()
         {
             this.openSaveFileDialogService.Setup(x => x.GetSaveFileDialog(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), 1)).Returns(string.Empty);

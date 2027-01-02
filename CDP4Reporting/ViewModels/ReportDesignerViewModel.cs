@@ -151,6 +151,16 @@ namespace CDP4Reporting.ViewModels
         private bool canSubmitParameterValues;
 
         /// <summary>
+        /// The <see cref="DocumentPreviewControl"/> of the <see cref="currentReportDesignerDocument"/> that is being tracked
+        /// </summary>
+        private DocumentPreviewControl documentPreviewControl;
+
+        /// <summary>
+        /// The page number the user was viewing the last time the preview was shown
+        /// </summary>
+        private int lastPreviewPageNumber;
+
+        /// <summary>
         /// A temporary <see cref="IEnumerable{SubmittableParameterValue}"/> that represent all submittable parameters that are present in the report preview
         /// </summary>
         private IEnumerable<SubmittableParameterValue> submittableParameterValues;
@@ -392,6 +402,8 @@ namespace CDP4Reporting.ViewModels
                         this.CurrentReport.AfterPrint -= this.CheckSubmittableParameterValues;
                         this.CurrentReport.DataSourceDemanded -= this.CheckDynamicTables;
                     }
+
+                    this.lastPreviewPageNumber = 0;
                 });
 
             this.Disposables.Add(
@@ -840,6 +852,138 @@ namespace CDP4Reporting.ViewModels
             this.submittableParameterValues = this.submittableParameterValuesCollector.Collect(report);
 
             this.CanSubmitParameterValues = this.submittableParameterValues.Any();
+
+            this.TrackPreviewPageNumber();
+        }
+
+        /// <summary>
+        /// Starts tracking the page number of the <see cref="DocumentPreviewControl"/> of the current
+        /// <see cref="ReportDesignerDocument"/>, so that the page a user was viewing can be restored when the
+        /// preview document is rebuilt, which happens every time the Preview tab is activated again.
+        /// </summary>
+        [ExcludeFromCodeCoverage]
+        private void TrackPreviewPageNumber()
+        {
+            var reportDesignerDocument = this.currentReportDesignerDocument;
+
+            if (reportDesignerDocument == null)
+            {
+                return;
+            }
+
+            reportDesignerDocument.Dispatcher.BeginInvoke(new Action(() => this.AttachPreview(reportDesignerDocument.Preview as DocumentPreviewControl)));
+        }
+
+        /// <summary>
+        /// Attaches to the events of a <see cref="DocumentPreviewControl"/> that are needed to remember and restore
+        /// the page a user was viewing, and detaches from the previously tracked one.
+        /// </summary>
+        /// <param name="preview">
+        /// The <see cref="DocumentPreviewControl"/> to attach to.
+        /// </param>
+        [ExcludeFromCodeCoverage]
+        private void AttachPreview(DocumentPreviewControl preview)
+        {
+            if (preview == null || ReferenceEquals(preview, this.documentPreviewControl))
+            {
+                return;
+            }
+
+            this.DetachPreview();
+
+            this.documentPreviewControl = preview;
+
+            // keeps the zoom and the page layout of the preview when its document is closed and rebuilt
+            preview.ResetSettingsOnDocumentClose = false;
+
+            preview.DocumentLoaded += this.PreviewDocumentLoaded;
+            preview.IsVisibleChanged += this.PreviewIsVisibleChanged;
+            preview.CurrentPageNumberChanged += this.PreviewCurrentPageNumberChanged;
+        }
+
+        /// <summary>
+        /// Detaches from the events of the <see cref="DocumentPreviewControl"/> that is currently being tracked.
+        /// </summary>
+        [ExcludeFromCodeCoverage]
+        private void DetachPreview()
+        {
+            if (this.documentPreviewControl == null)
+            {
+                return;
+            }
+
+            this.documentPreviewControl.DocumentLoaded -= this.PreviewDocumentLoaded;
+            this.documentPreviewControl.IsVisibleChanged -= this.PreviewIsVisibleChanged;
+            this.documentPreviewControl.CurrentPageNumberChanged -= this.PreviewCurrentPageNumberChanged;
+            this.documentPreviewControl = null;
+        }
+
+        /// <summary>
+        /// Remembers the page a user navigates to while the preview shows a document, so that it is known before the
+        /// document is closed and rebuilt.
+        /// </summary>
+        /// <param name="sender">
+        /// The sender
+        /// </param>
+        /// <param name="e">
+        /// The <see cref="RoutedEventArgs"/>
+        /// </param>
+        /// <remarks>
+        /// While a document is being rebuilt the preview reports no pages, so the page number it resets to in the
+        /// meantime is not remembered.
+        /// </remarks>
+        [ExcludeFromCodeCoverage]
+        private void PreviewCurrentPageNumberChanged(object sender, RoutedEventArgs e)
+        {
+            if (this.documentPreviewControl.IsVisible && this.documentPreviewControl.PageCount > 0)
+            {
+                this.lastPreviewPageNumber = this.documentPreviewControl.CurrentPageNumber;
+            }
+        }
+
+        /// <summary>
+        /// Restores the page a user was viewing when the preview is shown again.
+        /// </summary>
+        /// <param name="sender">
+        /// The sender
+        /// </param>
+        /// <param name="e">
+        /// The <see cref="DependencyPropertyChangedEventArgs"/>
+        /// </param>
+        [ExcludeFromCodeCoverage]
+        private void PreviewIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (this.documentPreviewControl.IsVisible)
+            {
+                this.RestorePreviewPageNumber();
+            }
+        }
+
+        /// <summary>
+        /// Restores the page a user was viewing once the rebuilt preview document is loaded.
+        /// </summary>
+        /// <param name="sender">
+        /// The sender
+        /// </param>
+        /// <param name="e">
+        /// The <see cref="RoutedEventArgs"/>
+        /// </param>
+        [ExcludeFromCodeCoverage]
+        private void PreviewDocumentLoaded(object sender, RoutedEventArgs e)
+        {
+            this.RestorePreviewPageNumber();
+        }
+
+        /// <summary>
+        /// Navigates the preview back to the remembered page number, when the rebuilt document still contains that page.
+        /// </summary>
+        [ExcludeFromCodeCoverage]
+        private void RestorePreviewPageNumber()
+        {
+            if (this.lastPreviewPageNumber > 1 && this.lastPreviewPageNumber <= this.documentPreviewControl.PageCount)
+            {
+                this.documentPreviewControl.CurrentPageNumber = this.lastPreviewPageNumber;
+            }
         }
 
         /// <summary>
@@ -998,6 +1142,19 @@ namespace CDP4Reporting.ViewModels
         public void AfterOnClosing()
         {
             this.currentReportDesignerDocument?.SetValue(ReportDesignerDocument.HasChangesProperty, false);
+        }
+
+        /// <summary>
+        /// Disposes of this <see cref="ReportDesignerViewModel"/>, detaching from the tracked <see cref="DocumentPreviewControl"/>.
+        /// </summary>
+        /// <param name="disposing">
+        /// A value indicating whether the class is being disposed
+        /// </param>
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+
+            this.DetachPreview();
         }
     }
 }
